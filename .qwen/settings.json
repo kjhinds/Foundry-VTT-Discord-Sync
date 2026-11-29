@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//C:/Users/kjhin/OneDrive/Documents/GitHub/Foundry-VTT-Discord-Sync/**)",
+      "Bash(dir)",
+      "Bash(type *)",
+      "Read(//C:/Users/kjhin/OneDrive/Documents/GitHub/foundry-vtt-discord-sync/scripts/**)",
+      "Bash(cd *)",
+      "Bash(dir *)"
+    ]
+  },
+  "$version": 4,
+  "tools": {
+    "allowed": ["Read", "read-file", "file-path"]
+  }
+}

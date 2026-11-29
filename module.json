@@ -1,0 +1,18 @@
+{
+  "id": "foundry-vtt-discord-sync",
+  "name": "foundry-vtt-discord-sync",
+  "title": "Foundry VTT Discord Sync",
+  "description": "Syncs posts from selected channels in Discord with journal entries in Foundry.",
+  "version": "1.0.0",
+  "authors": [{"name": "ArekDirithe"}],
+  "esmodules": ["scripts/initialize.js"],
+  "styles": [
+    "styles/style.css"
+  ],
+  "packs": [],
+  "compatibility": {"minimum": "14", "verified": "14"},
+  "url": "https://github.com/kjhinds/Foundry-VTT-Discord-Sync",
+  "manifest": "https://github.com/kjhinds/Foundry-VTT-Discord-Sync/releases/latest/download/module.json",
+  "download": "https://github.com/kjhinds/Foundry-VTT-Discord-Sync/releases/download/1.0.0/module.zip",
+  "license": "MIT"
+}
