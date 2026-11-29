@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Foundry VTT Discord Sync - Documentation</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            margin: 20px;
+            color: #333;
+            background-color: #f8f9fa;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: white;
+            padding: 20px;
+            border-radius: 5px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+        h1, h2, h3 {
+            color: #2c3e50;
+        }
+        code {
+            background-color: #eee;
+            padding: 2px 4px;
+            border-radius: 3px;
+            font-family: monospace;
+        }
+        pre {
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+        .warning {
+            background-color: #fff3cd;
+            border-left: 6px solid #ffc107;
+            padding: 10px;
+            margin: 20px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Foundry VTT Discord Sync Module</h1>
+        
+        <p>This module synchronizes posts from selected channels in Discord with journal entries in Foundry VTT. It's particularly useful for creating Discord forum channels with NPCs, quest objectives, locations, etc., and syncing those into Foundry.</p>
+
+        <h2>Features</h2>
+        <ul>
+            <li>Automatically syncs forum posts from a specified Discord channel</li>
+            <li>Creates journal entries in Foundry VTT for each post</li>
+            <li>Adds comments as pages within the journal entry</li>
+            <li>Manual sync button for on-demand updates</li>
+            <li>Configurable auto-sync interval</li>
+        </ul>
+
+        <h2>Setup Instructions</h2>
+        
+        <div class="warning">
+            <strong>Important:</strong> Before starting, you need to have a Discord bot set up with proper permissions.
+        </div>
+
+        <h3>1. Create a Discord Bot</h3>
+        <ol>
+            <li>Go to the <a href="https://discord.com/developers/applications" target="_blank">Discord Developer Portal</a></li>
+            <li>Create a new application or use an existing one</li>
+            <li>Navigate to "Bot" section and create a bot (or use existing bot)</li>
+            <li>Copy the bot token from the "Token" field - you'll need this in Foundry settings</li>
+        </ol>
+
+        <h3>2. Configure Permissions</h3>
+        <p>In your Discord server, ensure the bot has permissions to:</p>
+        <ul>
+            <li>Read messages in the forum channel</li>
+            <li>View channels</li>
+        </ul>
+
+        <h3>3. Get Channel IDs</h3>
+        <ol>
+            <li>Enable Developer Mode in Discord settings (User Settings > Advanced)</li>
+            <li>Right-click on your forum channel and select "Copy ID"</li>
+            <li>Do the same for your server to get the Guild ID</li>
+        </ol>
+
+        <h3>4. Install in Foundry VTT</h3>
+        <ol>
+            <li>Download or clone this repository</li>
+            <li>Place it in your Foundry's modules folder (typically `Data/modules/`)</li>
+            <li>Enable the module in Foundry's module settings</li>
+        </ol>
+
+        <h3>5. Configure Module Settings</h3>
+        <p>Navigate to Foundry VTT module settings for "Foundry VTT Discord Sync" and enter:</p>
+        <ul>
+            <li>Your Discord Bot Token</li>
+            <li>Guild ID (Discord server)</li>
+            <li>Forum Channel ID</li>
+            <li>Auto-sync frequency (minutes)</li>
+        </p>
+
+        <h2>Usage</h2>
+        <p>When you enable auto-sync, it will run based on your configured interval:</p>
+        <ul>
+            <li>Posts in your Discord forum channel will be converted into journal entries in Foundry</li>
+            <li>Comments on each post become pages within that journal entry</li>
+            <li>New posts and comments will be automatically synced to Foundry VTT</li>
+        </ul>
+
+        <h2>Troubleshooting</h2>
+        <p><strong>Common Issues:</strong></p>
+        <ul>
+            <li><strong>Invalid Token:</strong> Ensure that your bot token is correct and hasn't been revoked</li>
+            <li><strong>Permissions:</strong> Verify that your bot has permissions to read messages in the forum channel</li>
+            <li><strong>Channel IDs:</strong> Make sure you've copied the correct Guild ID and Forum Channel ID with Developer Mode enabled</li>
+        </ul>
+
+        <h2>License</h2>
+        <p>This project is licensed under the MIT License - see the LICENSE file for details.</p>
+    </div>
+</body>
+</html>
