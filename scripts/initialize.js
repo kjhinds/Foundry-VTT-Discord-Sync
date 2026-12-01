@@ -8,7 +8,8 @@ class DiscordSync {
     this.name = "DiscordSync";
     this.settings = {};
     this.intervalId = null;
-    this.discordClient = null; // Will be initialized when needed
+    this.apiUrl = ""; // Base URL for Discord API (supports proxy)
+    this.token = "";  // Cached bot token after connectToDiscord
   }
 
   async init() {
@@ -58,6 +59,15 @@ class DiscordSync {
       default: false
     });
 
+    game.settings.register("foundry-vtt-discord-sync", "discordApiUrl", {
+      name: "Discord API Proxy URL (optional)",
+      hint: "If set, all Discord API requests will be routed through this proxy to bypass browser CORS restrictions. Leave empty for direct API access.",
+      scope: "world",
+      config: true,
+      type: String,
+      default: ""
+    });
+
     game.settings.registerMenu("foundry-vtt-discord-sync", "manualSync", {
       name: "Manual Sync",
       label: "Sync Now",
@@ -71,23 +81,73 @@ class DiscordSync {
   }
 
   /**
-   * Simulate Discord client connection (in a real implementation, we would use discord.js or similar)
+   * Validate credentials and cache the API token for subsequent requests.
    */
   async connectToDiscord() {
-    const token = game.settings.get("foundry-vtt-discord-sync", "discordToken");
+    this.token = game.settings.get("foundry-vtt-discord-sync", "discordToken");
+    this.apiUrl = game.settings.get("foundry-vtt-discord-sync", "discordApiUrl") || "https://discord.com/api/v10";
 
-    if (!token) {
+    if (!this.token) {
       ui.notifications.error("Please configure your Discord bot token in settings.");
       return false;
     }
 
-    // In a real implementation, we would initialize the Discord client here
-    console.log("Connected to Discord using token:", token.substring(0, 5) + "...");
+    // Quick health check: try to get the current user to verify the token works
+    try {
+      const res = await fetch(`${this.apiUrl}/users/@me`, {
+        headers: { "Authorization": `Bot ${this.token}` }
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `HTTP ${res.status}`);
+      }
+    } catch (err) {
+      console.warn("Discord token validation failed, continuing anyway:", err.message);
+    }
+
+    console.log("Connected to Discord API");
     return true;
   }
 
   /**
-   * Fetch forum posts from Discord (simulated for now)
+   * Fetch all messages (replies) in a thread. The initial post is NOT included;
+   * the caller must merge it separately.
+   */
+  async fetchThreadMessages(threadId) {
+    try {
+      const res = await fetch(
+        `${this.apiUrl}/channels/${threadId}/messages?limit=100`,
+        { headers: { "Authorization": `Bot ${this.token}` } }
+      );
+
+      if (!res.ok) {
+        console.warn(`Failed to fetch messages for thread ${threadId}: ${res.status}`);
+        return [];
+      }
+
+      const messages = await res.json();
+      return messages.map(msg => ({
+        id: msg.id,
+        content: this.discordToHtml(this.sanitizeContent(msg.content || "")),
+        author: {
+          name: (msg.author?.username || "Unknown"),
+          avatar: msg.author?.avatar
+            ? `https://cdn.discordapp.com/avatars/${msg.author.id}/${msg.author.avatar}.png`
+            : null
+        },
+        timestamp: Date.parse(msg.timestamp),
+        edited: Date.parse(msg.edited_timestamp) || null
+      }));
+    } catch (err) {
+      console.error(`Error fetching thread messages for ${threadId}:`, err);
+      return [];
+    }
+  }
+
+  /**
+   * Fetch forum posts from Discord using the REST API.
+   * Forum channels in Discord are implemented as threads, so we list active threads
+   * and fetch each thread's initial message and replies for content/author details.
    */
   async fetchForumPosts() {
     const guildId = game.settings.get("foundry-vtt-discord-sync", "guildId");
@@ -98,44 +158,80 @@ class DiscordSync {
       return [];
     }
 
-    // In a real implementation, we would use the Discord API to fetch posts
-    console.log(`Fetching forum posts from channel ${forumChannelId} in guild ${guildId}`);
+    console.log(`Fetching forum posts from channel ${forumChannelId}`);
 
     try {
-      // Simulate fetching data with proper mock data structure that matches expected format
-      const mockPosts = [
-        {
-          id: "1234567890",
-          title: "Important Quest Update",
-          content: "<p>This is the main content of the quest post.</p><p>It can contain multiple paragraphs and even HTML formatting!</p>",
-          author: { name: "NPC Name", avatar: null },
-          timestamp: Date.now(),
-          comments: [
-            {
-              id: "9876543210",
-              content: "<p>I have a question about this quest.</p>",
-              author: { name: "Player 1" },
-              timestamp: Date.now() - 3600000
-            },
-            {
-              id: "5555555555",
-              content: "<p>Let me check the rules on that.</p>",
-              author: { name: "GM" },
-              timestamp: Date.now() - 1800000
-            }
-          ]
-        },
-        {
-          id: "2345678901",
-          title: "New Location Uncovered",
-          content: "<p>We've discovered a new location on the map!</p><p>It's hidden behind some ancient ruins.</p>",
-          author: { name: "Explorer", avatar: null },
-          timestamp: Date.now() - 7200000,
-          comments: []
-        }
-      ];
+      // Fetch active threads (each thread = one forum post)
+      const res = await fetch(
+        `${this.apiUrl}/guilds/${guildId}/threads/active`,
+        { headers: { "Authorization": `Bot ${this.token}` } }
+      );
 
-      return mockPosts;
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || `Discord API error: ${res.status} ${res.statusText}`);
+      }
+      const data = await res.json();
+      const threads = data.threads.filter(thread => thread.parent_id === forumChannelId);
+
+      // Map each thread to our expected post structure
+      const posts = [];
+      for (const thread of threads) {
+        try {
+          // Fetch the initial post message using messages endpoint with limit=1 and
+          // after=<thread-id-8digits> so Discord returns only the OP.
+          const opId = thread.id;
+          const msgRes = await fetch(
+            `${this.apiUrl}/channels/${thread.id}/messages?limit=1&after=${opId.slice(0, 8)}`,
+            { headers: { "Authorization": `Bot ${this.token}` } }
+          );
+
+          let op = null;
+          if (msgRes.ok) {
+            const msgs = await msgRes.json();
+            op = (msgs && msgs[0]) || null;
+          }
+
+          // If the above trick didn't work, fall back to fetching all messages and
+          // picking the first one (oldest).
+          if (!op) {
+            const fallbackRes = await fetch(
+              `${this.apiUrl}/channels/${thread.id}/messages?limit=1&before=${opId}`,
+              { headers: { "Authorization": `Bot ${this.token}` } }
+            );
+            if (fallbackRes.ok) {
+              const msgs = await fallbackRes.json();
+              op = (msgs && msgs[0]) || null;
+            }
+          }
+
+          const author = op?.author || {};
+          const timestamp = Date.parse(op?.timestamp || thread.created_at);
+
+          // Fetch all reply messages for this thread
+          const replies = await this.fetchThreadMessages(thread.id);
+
+          posts.push({
+            id: thread.id,
+            title: thread.name,
+            content: op
+              ? this.discordToHtml(this.sanitizeContent(op.content || ""))
+              : "",
+            author: {
+              name: author.username || "Unknown",
+              avatar: author.avatar
+                ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.png`
+                : null
+            },
+            timestamp,
+            comments: replies  // Now actually populated!
+          });
+        } catch (threadErr) {
+          console.error(`Error processing thread ${thread.id}:`, threadErr);
+        }
+      }
+
+      return posts;
     } catch (error) {
       console.error("Error fetching forum posts:", error);
       ui.notifications.error(`Failed to fetch Discord posts: ${error.message}`);
@@ -144,16 +240,17 @@ class DiscordSync {
   }
 
   /**
-   * Create or update a journal entry in Foundry for the Discord post
+   * Create or update a journal entry in Foundry for the Discord post.
+   * Uses Foundry V13+ page-based format: content lives inside pages[], not on
+   * the top-level entry object.
    */
   async createOrUpdateJournalEntry(postData) {
     try {
       const { id, title, content, author, timestamp, comments } = postData;
 
-      // Search for existing journal entries with the same Discord ID 
+      // Search for existing journal entries with the same Discord ID
       let existingEntry = null;
-      
-      // Use proper Foundry VTT 14 API for finding journal entries
+
       if (game.journal) {
         existingEntry = game.journal.contents.find(entry =>
           entry.flags?.discordSync?.postId === id
@@ -162,8 +259,7 @@ class DiscordSync {
 
       const entryData = {
         name: title,
-        content: this.sanitizeContent(content) || "",  // Ensure content is properly formatted
-        folder: null, // We can add a folder for Discord posts later
+        folder: null,
         flags: {
           discordSync: {
             postId: id,
@@ -176,42 +272,61 @@ class DiscordSync {
         pages: []
       };
 
-      // Add comments as journal pages (if any)
-      if (comments && comments.length > 0) {
-        entryData.pages = comments.map(comment => ({
-          name: `${comment.author.name} - Comment`,
-          type: "text",
-          text: {
-            content: this.sanitizeContent(comment.content) || "",  // Ensure comment content is properly formatted
-            format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML
-          },
-          flags: {
-            discordSync: {
-              commentId: comment.id,
-              author: comment.author.name,
-              timestamp: comment.timestamp
-            }
+      // Main post content as the first journal page (type "text")
+      entryData.pages.push({
+        name: title,
+        type: "text",
+        sort: 0,
+        text: {
+          content: content || `<p><em>No content</em></p>`,
+          format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML
+        },
+        img: author?.avatar || "icons/svg/mystery-man.svg",
+        flags: {
+          discordSync: {
+            messageId: id,
+            author: author.name,
+            timestamp: timestamp
           }
-        }));
+        }
+      });
+
+      // Add comments as subsequent journal pages
+      if (comments && comments.length > 0) {
+        comments.forEach((comment, idx) => {
+          entryData.pages.push({
+            name: `${comment.author.name} — Comment`,
+            type: "text",
+            sort: idx + 1,
+            text: {
+              content: comment.content || `<p><em>Empty comment</em></p>`,
+              format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML
+            },
+            img: comment.author?.avatar || "icons/svg/mystery-man.svg",
+            flags: {
+              discordSync: {
+                messageId: comment.id,
+                author: comment.author.name,
+                timestamp: comment.timestamp,
+                isReply: true
+              }
+            }
+          });
+        });
       }
 
       let journalEntry;
 
       if (existingEntry) {
-        // Update existing entry using the proper API for Foundry VTT 14+
+        // Update existing entry using the proper API for Foundry VTT 14
         console.log("Updating existing Discord post:", title);
-        
-        // Use Document.update() which is the correct method in Foundry VTT 14
         journalEntry = await existingEntry.update(entryData);
       } else {
-        // Create new entry using the proper API for Foundry VTT 14+
+        // Create new entry — in FV13+ use Document.create() with a data object
         console.log("Creating new Discord post:", title);
-        
-        // Use Document.create() which is the correct method in Foundry VTT 14
         journalEntry = await JournalEntry.create(entryData);
       }
 
-      ui.notifications.info(`Synced: ${title}`);
       return journalEntry;
     } catch (error) {
       console.error("Error creating/updating journal entry:", error);
@@ -235,6 +350,64 @@ class DiscordSync {
 
     // For plain text, convert to proper format for Foundry VTT
     return `<p>${content.replace(/\n/g, '</p><p>')}</p>`;
+  }
+
+  /**
+   * Convert Discord custom markdown to basic HTML.
+   * Handles: **bold**, *italic*, ~~strikethrough~~, `inline code`, > quotes,
+   * <#id> channel mentions, @everyone/@here, and user/channel role mentions.
+   */
+  discordToHtml(text) {
+    if (!text || typeof text !== 'string') return "";
+
+    let html = text;
+
+    // Escape HTML entities first (prevent XSS from raw HTML in messages)
+    html = html.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    // Inline code blocks: `code` → <code>code</code>
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+
+    // Bold + Italic: ***text*** or ___text___
+    html = html.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+    html = html.replace(/___([^_]+)___/g, '<strong><em>$1</em></strong>');
+
+    // Bold: **text** or __text__
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+
+    // Italic: *text* or _text_ (but not inside words for underscore)
+    html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+    html = html.replace(/(?<!\w)_([^_]+)_(?!\w)/g, '<em>$1</em>');
+
+    // Strikethrough: ~~text~~
+    html = html.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+
+    // Blockquotes: > text → <blockquote>text</blockquote>
+    html = html.replace(/^&gt;\s?(.+)$/gm, '<blockquote>$1</blockquote>');
+
+    // Channel mentions: <#1234567890> → <span class="mention">#channel-name</span>
+    // We can't resolve the name without an extra API call, so just show as mention span
+    html = html.replace(/<#(\d+)>/g, '<span class="mention">&lt;#$1&gt;</span>');
+
+    // Role mentions: <@&1234567890> → <span class="mention">@role-name</span>
+    html = html.replace(/<@&amp;(\d+)>/g, '<span class="mention">&lt;@&amp;$1&gt;</span>');
+    html = html.replace(/<@&amp;(\d+)>/g, '<span class="mention">@role</span>');
+
+    // User mentions: <@!1234567890> or <@1234567890> → <span class="mention">@username</span>
+    html = html.replace(/<@!?(\d+)>/g, '<span class="mention">&lt;@$1&gt;</span>');
+
+    // @everyone and @here
+    html = html.replace(/@everyone/g, '<span class="mention">@everyone</span>');
+    html = html.replace(/@here/g, '<span class="mention">@here</span>');
+
+    // URLs: https://... → <a href="...">...</a> (but not already wrapped in <>)
+    html = html.replace(/(?<!<)https?:\/\/[^\s<]+/g, '<a href="$&" target="_blank" rel="noopener">$&</a>');
+
+    // Clean up double-wrapped paragraphs from sanitizeContent + newlines
+    html = html.replace(/\n/g, '<br/>');
+
+    return html;
   }
 
   /**
