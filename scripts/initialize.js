@@ -126,18 +126,25 @@ class DiscordSync {
       }
 
       const messages = await res.json();
-      return messages.map(msg => ({
-        id: msg.id,
-        content: this.discordToHtml(this.sanitizeContent(msg.content || "")),
-        author: {
-          name: (msg.author?.username || "Unknown"),
-          avatar: msg.author?.avatar
-            ? `https://cdn.discordapp.com/avatars/${msg.author.id}/${msg.author.avatar}.png`
-            : null
-        },
-        timestamp: Date.parse(msg.timestamp),
-        edited: Date.parse(msg.edited_timestamp) || null
-      }));
+      return messages
+        // Keep ordinary messages and Discord replies; ignore system events.
+        .filter(msg =>
+          (msg.type === 0 || msg.type === 19) &&
+          String(msg.id) !== String(threadId)
+        )
+        .map(msg => ({
+          id: msg.id,
+          content: this.discordToHtml(msg.content || ""),
+          author: {
+            name: (msg.author?.username || "Unknown"),
+            avatar: msg.author?.avatar
+              ? `https://cdn.discordapp.com/avatars/${msg.author.id}/${msg.author.avatar}.png`
+              : null
+          },
+          timestamp: Date.parse(msg.timestamp),
+          editedAt: msg.edited_timestamp ? Date.parse(msg.edited_timestamp) : null
+        }))
+        .sort((a, b) => a.timestamp - b.timestamp);
     } catch (err) {
       console.error(`Error fetching thread messages for ${threadId}:`, err);
       return [];
@@ -180,17 +187,18 @@ class DiscordSync {
         try {
           // Fetch the initial post message using messages endpoint with limit=1 and
           // after=<thread-id-8digits> so Discord returns only the OP.
-          const opId = thread.id;
-          const msgRes = await fetch(
-            `${this.apiUrl}/channels/${thread.id}/messages?limit=1&after=${opId.slice(0, 8)}`,
+          const opRes = await fetch(
+            `${this.apiUrl}/channels/${thread.id}/messages/${thread.id}`,
             { headers: { "Authorization": `Bot ${this.token}` } }
           );
 
-          let op = null;
-          if (msgRes.ok) {
-            const msgs = await msgRes.json();
-            op = (msgs && msgs[0]) || null;
+          if (!opRes.ok) {
+            throw new Error(
+              `Failed to fetch starter message for thread ${thread.id}: ${opRes.status}`
+            );
           }
+
+          const op = await opRes.json();
 
           // If the above trick didn't work, fall back to fetching all messages and
           // picking the first one (oldest).
@@ -207,6 +215,7 @@ class DiscordSync {
 
           const author = op?.author || {};
           const timestamp = Date.parse(op?.timestamp || thread.created_at);
+          const editedAt = op?.edited_timestamp ? Date.parse(op.edited_timestamp) : null;
 
           // Fetch all reply messages for this thread
           const replies = await this.fetchThreadMessages(thread.id);
@@ -215,7 +224,7 @@ class DiscordSync {
             id: thread.id,
             title: thread.name,
             content: op
-              ? this.discordToHtml(this.sanitizeContent(op.content || ""))
+              ? this.discordToHtml(op.content || "")
               : "",
             author: {
               name: author.username || "Unknown",
@@ -224,6 +233,7 @@ class DiscordSync {
                 : null
             },
             timestamp,
+            editedAt,
             comments: replies  // Now actually populated!
           });
         } catch (threadErr) {
@@ -239,6 +249,19 @@ class DiscordSync {
     }
   }
 
+  hasRenderableContent(content) {
+    if (typeof content !== "string") return false;
+
+    const visibleText = content
+      .replace(/<br\s*\/?>/gi, "")
+      .replace(/<\/?(?:p|div|span)[^>]*>/gi, "")
+      .replace(/<[^>]*>/g, "")
+      .replace(/&nbsp;|&#160;/gi, " ")
+      .trim();
+
+    return visibleText.length > 0;
+  }
+
   /**
    * Create or update a journal entry in Foundry for the Discord post.
    * Uses Foundry V13+ page-based format: content lives inside pages[], not on
@@ -246,110 +269,199 @@ class DiscordSync {
    */
   async createOrUpdateJournalEntry(postData) {
     try {
-      const { id, title, content, author, timestamp, comments } = postData;
+      const {
+        id,
+        title,
+        content,
+        author,
+        timestamp,
+        editedAt,
+        comments = []
+      } = postData;
 
-      // Search for existing journal entries with the same Discord ID
-      let existingEntry = null;
+      const existingEntry = game.journal?.contents.find(entry =>
+        entry.flags?.discordSync?.postId === id
+      );
 
-      if (game.journal) {
-        existingEntry = game.journal.contents.find(entry =>
-          entry.flags?.discordSync?.postId === id
-        );
-      }
-
-      const entryData = {
-        name: title,
-        folder: null,
-        flags: {
-          discordSync: {
-            postId: id,
-            author: author.name,
-            timestamp: timestamp,
-            lastUpdated: Date.now(),
-            source: "discord"
-          }
-        },
-        pages: []
+      const entryFlags = {
+        postId: id,
+        author: author.name,
+        timestamp,
+        lastUpdated: Date.now(),
+        source: "discord"
       };
 
-      // Main post content as the first journal page (type "text")
-      entryData.pages.push({
-        name: title,
-        type: "text",
-        sort: 0,
-        text: {
-          content: content || `<p><em>No content</em></p>`,
-          format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML
-        },
-        img: author?.avatar || "icons/svg/mystery-man.svg",
-        flags: {
-          discordSync: {
-            messageId: id,
-            author: author.name,
-            timestamp: timestamp
-          }
-        }
-      });
+      const messages = [];
 
-      // Add comments as subsequent journal pages
-      if (comments && comments.length > 0) {
-        comments.forEach((comment, idx) => {
-          entryData.pages.push({
-            name: `${comment.author.name} — Comment`,
-            type: "text",
-            sort: idx + 1,
-            text: {
-              content: comment.content || `<p><em>Empty comment</em></p>`,
-              format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML
-            },
-            img: comment.author?.avatar || "icons/svg/mystery-man.svg",
-            flags: {
-              discordSync: {
-                messageId: comment.id,
-                author: comment.author.name,
-                timestamp: comment.timestamp,
-                isReply: true
-              }
-            }
-          });
+      if (this.hasRenderableContent(content)) {
+        messages.push({
+          id: String(id),
+          content,
+          author,
+          timestamp,
+          editedAt,
+          isReply: false
         });
       }
 
-      let journalEntry;
+      const orderedComments = [...comments].sort((a, b) =>
+        (a.timestamp - b.timestamp) || String(a.id).localeCompare(String(b.id))
+      );
 
-      if (existingEntry) {
-        // Update existing entry using the proper API for Foundry VTT 14
-        console.log("Updating existing Discord post:", title);
-        journalEntry = await existingEntry.update(entryData);
-      } else {
-        // Create new entry — in FV13+ use Document.create() with a data object
-        console.log("Creating new Discord post:", title);
-        journalEntry = await JournalEntry.create(entryData);
+      for (const comment of orderedComments) {
+        // The thread starter may also be returned by the thread messages API.
+        if (String(comment.id) === String(id)) continue;
+        if (!this.hasRenderableContent(comment.content)) continue;
+
+        messages.push({
+          ...comment,
+          id: String(comment.id),
+          isReply: true
+        });
       }
 
-      return journalEntry;
+      const makePageData = (message, sort) => {
+        const authorName = message.author?.name || "Unknown";
+
+        return {
+          name: message.isReply ? `${authorName} — Comment` : title,
+          type: "text",
+          sort,
+          text: {
+            content: message.content,
+            format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML
+          },
+          img: message.author?.avatar || "icons/svg/mystery-man.svg",
+          flags: {
+            discordSync: {
+              messageId: message.id,
+              author: authorName,
+              timestamp: message.timestamp,
+              editedAt: message.editedAt ?? null,
+              isReply: message.isReply
+            }
+          }
+        };
+      };
+
+      if (!existingEntry) {
+        const entryData = {
+          name: title,
+          folder: null,
+          flags: {
+            discordSync: entryFlags
+          },
+          pages: messages.map((message, index) => makePageData(message, index))
+        };
+
+        console.log("Creating new Discord post:", title);
+        return await JournalEntry.create(entryData);
+      }
+
+      console.log("Updating existing Discord post:", title);
+
+      // Update only entry metadata; do not send a pages array, which could
+      // replace pages that users created manually.
+      await existingEntry.update({
+        name: title,
+        "flags.discordSync.author": author.name,
+        "flags.discordSync.timestamp": timestamp,
+        "flags.discordSync.lastUpdated": entryFlags.lastUpdated,
+        "flags.discordSync.source": "discord"
+      });
+
+      const pagesByMessageId = new Map();
+      const duplicatePageIds = [];
+      let mainPage = null;
+
+      for (const page of existingEntry.pages.contents) {
+        const flags = page.flags?.discordSync;
+        if (!flags?.messageId) continue;
+
+        // The post page is not a reply. Older pages may not have isReply set.
+        if (flags.isReply !== true) {
+          if (mainPage) {
+            duplicatePageIds.push(page.id);
+          } else {
+            mainPage = page;
+          }
+          continue;
+        }
+
+        const key = String(flags.messageId);
+
+        if (pagesByMessageId.has(key)) {
+          duplicatePageIds.push(page.id);
+        } else {
+          pagesByMessageId.set(key, page);
+        }
+      }
+
+      if (duplicatePageIds.length > 0) {
+        await existingEntry.deleteEmbeddedDocuments(
+          "JournalEntryPage",
+          duplicatePageIds
+        );
+      }
+
+      const pages = existingEntry.pages.contents;
+
+      const pagesToCreate = [];
+
+      for (const [index, message] of messages.entries()) {
+        const pageData = makePageData(message, index);
+        const existingPage = message.isReply
+          ? pagesByMessageId.get(String(message.id))
+          : mainPage;
+
+        if (!existingPage) {
+          pagesToCreate.push(pageData);
+          continue;
+        }
+
+        const oldFlags = existingPage.flags?.discordSync ?? {};
+        const newFlags = pageData.flags.discordSync;
+        const contentChanged =
+          existingPage.text?.content !== pageData.text.content;
+        const editTimestampChanged =
+          (oldFlags.editedAt ?? null) !== newFlags.editedAt;
+
+        if (
+          contentChanged ||
+          editTimestampChanged ||
+          existingPage.sort !== pageData.sort ||
+          existingPage.name !== pageData.name ||
+          existingPage.img !== pageData.img
+        ) {
+          await existingPage.update({
+            name: pageData.name,
+            sort: pageData.sort,
+            text: pageData.text,
+            img: pageData.img,
+            "flags.discordSync.messageId": newFlags.messageId,
+            "flags.discordSync.author": newFlags.author,
+            "flags.discordSync.timestamp": newFlags.timestamp,
+            "flags.discordSync.editedAt": newFlags.editedAt,
+            "flags.discordSync.isReply": newFlags.isReply
+          });
+        }
+      }
+
+      if (pagesToCreate.length > 0) {
+        await existingEntry.createEmbeddedDocuments(
+          "JournalEntryPage",
+          pagesToCreate
+        );
+      }
+
+      return existingEntry;
     } catch (error) {
       console.error("Error creating/updating journal entry:", error);
-      ui.notifications.error(`Failed to sync post "${postData.title}": ${error.message}`);
+      ui.notifications.error(
+        `Failed to sync post "${postData.title}": ${error.message}`
+      );
       throw error;
     }
-  }
-
-  /**
-   * Helper function to safely render content in Foundry VTT
-   */
-  sanitizeContent(content) {
-    // Basic sanitization for HTML content, but preserve legitimate formatting
-    if (!content || typeof content !== 'string') return "";
-
-    // If it's already valid HTML with common tags (like <p>, <br/>, etc.), keep it as is
-    const htmlPattern = /<[^>]*>/;
-    if (htmlPattern.test(content)) {
-      return content;
-    }
-
-    // For plain text, convert to proper format for Foundry VTT
-    return `<p>${content.replace(/\n/g, '</p><p>')}</p>`;
   }
 
   /**
