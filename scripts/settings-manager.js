@@ -1,0 +1,89 @@
+/**
+ * Foundry VTT Discord Sync Module
+ * Settings registration for the Discord Sync module.
+ */
+
+const MODULE_ID = "foundry-vtt-discord-sync";
+
+/**
+ * Register all module settings and menus with Foundry VTT.
+ * Call once during module initialization.
+ */
+export function registerSettings() {
+  game.settings.register(MODULE_ID, "discordToken", {
+    name: "Discord Bot Token",
+    hint: "Your Discord bot token for accessing the server.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: ""
+  });
+
+  game.settings.register(MODULE_ID, "guildId", {
+    name: "Discord Guild ID",
+    hint: "The ID of the Discord guild/server to connect to.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: ""
+  });
+
+  game.settings.register(MODULE_ID, "forumChannelId", {
+    name: "Forum Channel ID",
+    hint: "The ID of the forum channel to sync with Foundry.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: ""
+  });
+
+  game.settings.register(MODULE_ID, "syncFrequency", {
+    name: "Sync Frequency (minutes)",
+    hint: "How often to check for new posts in minutes (default 5).",
+    scope: "world",
+    config: true,
+    type: Number,
+    default: 5
+  });
+
+  game.settings.register(MODULE_ID, "autoSyncEnabled", {
+    name: "Auto Sync Enabled",
+    hint: "Enable automatic syncing at intervals.",
+    scope: "world",
+    config: true,
+    type: Boolean,
+    default: false
+  });
+
+  game.settings.register(MODULE_ID, "discordApiUrl", {
+    name: "Discord API Proxy URL (optional)",
+    hint: "If set, all Discord API requests will be routed through this proxy to bypass browser CORS restrictions. Leave empty for direct API access.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: ""
+  });
+
+  game.settings.registerMenu(MODULE_ID, "manualSync", {
+    name: "Manual Sync",
+    label: "Sync Now",
+    hint: "Manually sync Discord posts.",
+    type: ManualSyncAction,
+    restricted: true
+  });
+}
+
+/**
+ * Action class for the manual sync settings menu entry.
+ */
+class ManualSyncAction extends FormApplication {
+  render() {
+    // Triggered when the user clicks "Sync Now" in module settings.
+    // The actual DiscordSync instance is stored on window by initialize.js.
+    if (window._discordSyncInstance) {
+      window._discordSyncInstance.manualSync();
+    }
+  }
+}
+
+export { MODULE_ID, ManualSyncAction };

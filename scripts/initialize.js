@@ -5,6 +5,7 @@
 
 import { DiscordApiClient } from "./discord-api-client.js";
 import { createOrUpdateJournalEntry, hasRenderableContent } from "./journal-manager.js";
+import { registerSettings, ManualSyncAction } from "./settings-manager.js";
 
 class DiscordSync {
   constructor() {
@@ -15,68 +16,7 @@ class DiscordSync {
   }
 
   async init() {
-    // Register the module settings
-    game.settings.register("foundry-vtt-discord-sync", "discordToken", {
-      name: "Discord Bot Token",
-      hint: "Your Discord bot token for accessing the server.",
-      scope: "world",
-      config: true,
-      type: String,
-      default: ""
-    });
-
-    game.settings.register("foundry-vtt-discord-sync", "guildId", {
-      name: "Discord Guild ID",
-      hint: "The ID of the Discord guild/server to connect to.",
-      scope: "world",
-      config: true,
-      type: String,
-      default: ""
-    });
-
-    game.settings.register("foundry-vtt-discord-sync", "forumChannelId", {
-      name: "Forum Channel ID",
-      hint: "The ID of the forum channel to sync with Foundry.",
-      scope: "world",
-      config: true,
-      type: String,
-      default: ""
-    });
-
-    game.settings.register("foundry-vtt-discord-sync", "syncFrequency", {
-      name: "Sync Frequency (minutes)",
-      hint: "How often to check for new posts in minutes (default 5).",
-      scope: "world",
-      config: true,
-      type: Number,
-      default: 5
-    });
-
-    game.settings.register("foundry-vtt-discord-sync", "autoSyncEnabled", {
-      name: "Auto Sync Enabled",
-      hint: "Enable automatic syncing at intervals.",
-      scope: "world",
-      config: true,
-      type: Boolean,
-      default: false
-    });
-
-    game.settings.register("foundry-vtt-discord-sync", "discordApiUrl", {
-      name: "Discord API Proxy URL (optional)",
-      hint: "If set, all Discord API requests will be routed through this proxy to bypass browser CORS restrictions. Leave empty for direct API access.",
-      scope: "world",
-      config: true,
-      type: String,
-      default: ""
-    });
-
-    game.settings.registerMenu("foundry-vtt-discord-sync", "manualSync", {
-      name: "Manual Sync",
-      label: "Sync Now",
-      hint: "Manually sync Discord posts.",
-      type: ManualSyncAction,
-      restricted: true
-    });
+    registerSettings();
 
     // Initialize the module
     console.log("Discord Sync Module initialized");
@@ -165,12 +105,6 @@ class DiscordSync {
   }
 }
 
-class ManualSyncAction extends FormApplication {
-  render() {
-    DiscordSync.prototype.manualSync();
-  }
-}
-
 // Initialize the module when Foundry is ready
 Hooks.once("ready", async function() {
   // Check that we're in a Foundry environment and game is initialized
@@ -189,7 +123,7 @@ Hooks.once("ready", async function() {
 
     console.log("Discord Sync Module loaded successfully");
 
-    // Create a custom settings tab for manual sync button
+    // Wire up the manual sync button in the settings section
     Hooks.on("renderSettings", (app, html) => {
       const $settings = $(html);
 
@@ -227,10 +161,14 @@ Hooks.once("ready", async function() {
         });
       }
     });
+
   } catch (error) {
     console.error("Failed to initialize Discord Sync module:", error);
     ui.notifications.error("Failed to initialize Discord Sync module: " + error.message);
   }
+
+  // Expose discordSync globally so the settings menu action can reach it
+  window._discordSyncInstance = discordSync;
 });
 
 // Handle settings change for auto-sync toggle and frequency changes
