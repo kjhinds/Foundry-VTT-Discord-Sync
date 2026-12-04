@@ -5,7 +5,7 @@
   "description": "Syncs posts from selected channels in Discord with journal entries in Foundry.",
   "version": "1.0.0",
   "authors": [{"name": "ArekDirithe"}],
-  "esmodules": ["scripts/initialize.js"],
+  "esmodules": ["scripts/discord-api-client.js", "scripts/initialize.js"],
   "styles": [
     "styles/style.css"
   ],
