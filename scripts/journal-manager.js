@@ -5,6 +5,56 @@
 
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
 
+// ---------------------------------------------------------------------------
+// Tag folder helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Sanitize a tag name for use as a Foundry folder name.
+ * Replaces characters that might cause issues with underscores.
+ * @param {string} tagName - Raw tag name from Discord.
+ * @returns {string} Sanitized folder name.
+ */
+function sanitizeFolderName(tagName) {
+  return String(tagName || "Uncategorized")
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+    .replace(/_+/g, "_")
+    .trim()
+    .slice(0, 100);
+}
+
+/**
+ * Find or create a journal folder by name under the root.
+ * Returns the existing or newly created Folder document.
+ * @param {string} folderName - Desired folder name.
+ * @returns {Promise<Folder>} The found or created folder.
+ */
+async function getOrCreateTagFolder(folderName) {
+  const safeName = sanitizeFolderName(folderName);
+
+  // Check if a folder with this exact name already exists at root level
+  const existing = game.folders?.contents.find(
+    f => f.type === CONST.FOLDER_DOCUMENT_TYPES[5] && f.name === safeName
+  );
+  if (existing) {
+    console.log(`[Discord Sync] Using existing tag folder: "${safeName}"`);
+    return existing;
+  }
+
+  // Create the folder
+  try {
+    const created = await Folder.create({
+      name: safeName,
+      type: CONST.FOLDER_DOCUMENT_TYPES[5]
+    });
+    console.log(`[Discord Sync] Created tag folder: "${safeName}"`);
+    return created;
+  } catch (err) {
+    console.warn(`[Discord Sync] Failed to create tag folder "${safeName}":`, err.message);
+    return null;
+  }
+}
+
 /**
  * Check whether a string of content has any visible (renderable) text
  * after stripping HTML tags and whitespace-only fragments.
@@ -87,8 +137,11 @@ async function createOrUpdateJournalEntry(postData) {
       author,
       timestamp,
       editedAt,
-      comments = []
+      comments = [],
+      tags = []
     } = postData;
+
+    console.log(`[Discord Sync] Processing post "${title}" — tags:`, JSON.stringify(tags));
 
     const existingEntry = findExistingEntry(id);
 
@@ -132,9 +185,27 @@ async function createOrUpdateJournalEntry(postData) {
 
     // --- New entry path ---
     if (!existingEntry) {
+      // Determine which folder(s) to place the entry in based on tags.
+      let targetFolder = null;
+
+      if (tags && tags.length > 0) {
+        // Create a tag folder for each tag and collect folder IDs.
+        const tagFolders = [];
+        for (const tagName of tags) {
+          const folder = await getOrCreateTagFolder(tagName);
+          if (folder) tagFolders.push(folder.id);
+        }
+
+        if (tagFolders.length > 0) {
+          // Place the entry in the first tag folder.
+          targetFolder = tagFolders[0];
+          console.log(`[Discord Sync] Placing post "${title}" in tag folder: ${tags[0]}`);
+        }
+      }
+
       const entryData = {
         name: title,
-        folder: null,
+        folder: targetFolder,
         flags: {
           [DISCORD_SYNC_FLAG_KEY]: entryFlags
         },

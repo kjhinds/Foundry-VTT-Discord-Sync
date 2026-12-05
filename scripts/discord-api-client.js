@@ -207,6 +207,25 @@ const markdownTransforms = [
 ];
 
 // ---------------------------------------------------------------------------
+// Tag helpers (module-level, before class definition)
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolve applied tag IDs to their human-readable names using the available tags map.
+ * @param {string[]} appliedTagIds - Array of tag ID strings from the thread.
+ * @param {Array<{id: string, name: string}>} availableTags - Channel's available tags.
+ * @returns {string[]} Array of tag names (strings).
+ */
+function _resolveTagNames(appliedTagIds, availableTags) {
+  if (!appliedTagIds || !availableTags?.length) return [];
+
+  const tagMap = new Map(availableTags.map(t => [t.id, t.name]));
+  return appliedTagIds
+    .map(id => tagMap.get(String(id)))
+    .filter(name => name !== undefined); // drop unresolved IDs
+}
+
+// ---------------------------------------------------------------------------
 // DiscordApiClient
 // ---------------------------------------------------------------------------
 
@@ -221,6 +240,45 @@ export class DiscordApiClient {
   constructor(apiUrl, token) {
     this.apiUrl = apiUrl;
     this.token = token;
+  }
+
+  /**
+   * Fetch available tags for a forum channel.
+   * Returns an array of { id, name } objects resolved from the channel config.
+   *
+   * @param {string} channelId - The Discord forum channel ID.
+   * @returns {Promise<Array<{id: string, name: string}>>} Array of available tags.
+   */
+  async fetchChannelTags(channelId) {
+    try {
+      const data = await withRetry(async () => {
+        const res = await fetch(
+          `${this.apiUrl}/channels/${channelId}`,
+          { headers: { "Authorization": `Bot ${this.token}` } }
+        );
+
+        if (!res.ok) {
+          if (res.status >= 500 || res.status === 429) {
+            const err = new Error(`Failed to fetch channel ${channelId}: HTTP ${res.status}`);
+            err._isHttp5xx = true;
+            throw err;
+          }
+
+          throw new Error(`Failed to fetch channel ${channelId}: HTTP ${res.status}`);
+        }
+
+        return res.json();
+      });
+
+      const availableTags = data.available_tags || [];
+      return availableTags.map(tag => ({
+        id: String(tag.id),
+        name: tag.name || "Unnamed Tag"
+      }));
+    } catch (err) {
+      console.warn(`Failed to fetch channel tags for ${channelId}:`, err.message);
+      return [];
+    }
   }
 
   /**
@@ -374,6 +432,9 @@ export class DiscordApiClient {
 
       const threads = data.threads.filter(thread => thread.parent_id === forumChannelId);
 
+      // Fetch available tags for the forum channel (once, shared across all threads)
+      const availableTags = await this.fetchChannelTags(forumChannelId);
+
       // Map each thread to our expected post structure
       const posts = [];
       for (const thread of threads) {
@@ -444,6 +505,11 @@ export class DiscordApiClient {
           // Fetch all reply messages for this thread
           const replies = await this.fetchThreadMessages(thread.id);
 
+          // Resolve applied tag IDs to human-readable names
+          const postTags = _resolveTagNames(thread.applied_tags, availableTags);
+
+          console.log(`[Discord Sync] Post "${thread.name}" (id: ${thread.id}) tags:`, JSON.stringify(postTags));
+
           posts.push({
             id: thread.id,
             title: thread.name,
@@ -458,7 +524,8 @@ export class DiscordApiClient {
             },
             timestamp,
             editedAt,
-            comments: replies  // Now actually populated!
+            comments: replies,  // Now actually populated!
+            tags: postTags  // Resolved tag names from Discord forum channel
           });
         } catch (threadErr) {
           console.error(`Error processing thread ${thread.id}:`, threadErr.message);
