@@ -7,6 +7,7 @@ import { DiscordApiClient } from "./discord-api-client.js";
 import { createOrUpdateJournalEntry, hasRenderableContent } from "./journal-manager.js";
 import { registerSettings, ManualSyncAction } from "./settings-manager.js";
 import { registerSettingsUI } from "./ui-manager.js";
+import { setDiscordSyncInstance, getDiscordSyncInstance } from "./module-state.js";
 
 class DiscordSync {
   constructor() {
@@ -132,14 +133,15 @@ Hooks.once("ready", async function() {
     ui.notifications.error("Failed to initialize Discord Sync module: " + error.message);
   }
 
-  // Expose discordSync globally so the settings menu action can reach it
-  window._discordSyncInstance = discordSync;
+  // Expose discordSync via the module-state accessor so other modules can reach it.
+  setDiscordSyncInstance(discordSync);
 });
 
 // Handle settings change for auto-sync toggle and frequency changes
 Hooks.on("settingsChanged", async function(moduleName, settingKey, value) {
   if (moduleName === "foundry-vtt-discord-sync") {
-    const discordSync = new DiscordSync();
+    const discordSync = getDiscordSyncInstance();
+    if (!discordSync) return;
 
     // Re-start auto sync with new configuration when needed
     if (settingKey === "autoSyncEnabled" || settingKey === "syncFrequency") {

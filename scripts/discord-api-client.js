@@ -139,7 +139,7 @@ export class DiscordApiClient {
           // picking the first one (oldest).
           if (!op) {
             const fallbackRes = await fetch(
-              `${this.apiUrl}/channels/${thread.id}/messages?limit=1&before=${opId}`,
+              `${this.apiUrl}/channels/${thread.id}/messages?limit=1&before=${thread.id}`,
               { headers: { "Authorization": `Bot ${this.token}` } }
             );
             if (fallbackRes.ok) {
