@@ -103,6 +103,42 @@ class DiscordSync {
       console.log("Auto-sync stopped");
     }
   }
+
+  /**
+   * Wire up the manual sync button in the Foundry settings UI.
+   */
+  _wireSettingsButton() {
+    Hooks.on("renderSettings", (app, html) => {
+      const $settings = $(html);
+      const discordSection = $settings.find('[data-module="foundry-vtt-discord-sync"]');
+
+      if (!discordSection || discordSection.length === 0) return;
+
+      const syncButtonHtml = `
+        <div class="form-group">
+          <label>Manual Sync</label>
+          <button id="manualSyncButton" type="button" class="discord-sync-manual-sync-button">Manually Sync Now</button>
+          <p class="notes">Triggers an immediate synchronization with Discord.</p>
+        </div>
+      `;
+
+      discordSection.append(syncButtonHtml);
+
+      $('#manualSyncButton').on('click', async () => {
+        const $btn = $(this).prop('disabled', true).text('Syncing...');
+
+        try {
+          await this.manualSync();
+          ui.notifications.info("Manual sync completed successfully!");
+        } catch (error) {
+          console.error("Manual sync failed:", error);
+          ui.notifications.error(`Manual sync failed: ${error.message}`);
+        } finally {
+          $btn.prop('disabled', false).text('Manually Sync Now');
+        }
+      });
+    });
+  }
 }
 
 // Initialize the module when Foundry is ready
@@ -121,46 +157,10 @@ Hooks.once("ready", async function() {
     // Start auto sync if enabled
     await discordSync.startAutoSync();
 
-    console.log("Discord Sync Module loaded successfully");
-
     // Wire up the manual sync button in the settings section
-    Hooks.on("renderSettings", (app, html) => {
-      const $settings = $(html);
+    discordSync._wireSettingsButton();
 
-      // Find the Discord Sync settings section by module name
-      const discordSection = $settings.find('[data-module="foundry-vtt-discord-sync"]');
-
-      if (discordSection && discordSection.length > 0) {
-        // Create a manual sync button in the settings
-        const syncButtonHtml = `
-          <div class="form-group">
-            <label>Manual Sync</label>
-            <button id="manualSyncButton" type="button" class="discord-sync-manual-sync-button">Manually Sync Now</button>
-            <p class="notes">Triggers an immediate synchronization with Discord.</p>
-          </div>
-        `;
-
-        // Add button at the end of the section
-        discordSection.append(syncButtonHtml);
-
-        // Add click handler for the manual sync button
-        $('#manualSyncButton').on('click', async function() {
-          $(this).prop('disabled', true);
-          $(this).text('Syncing...');
-
-          try {
-            await discordSync.manualSync();
-            ui.notifications.info("Manual sync completed successfully!");
-          } catch (error) {
-            console.error("Manual sync failed:", error);
-            ui.notifications.error(`Manual sync failed: ${error.message}`);
-          } finally {
-            $(this).prop('disabled', false);
-            $(this).text('Manually Sync Now');
-          }
-        });
-      }
-    });
+    console.log("Discord Sync Module loaded successfully");
 
   } catch (error) {
     console.error("Failed to initialize Discord Sync module:", error);
