@@ -6,6 +6,7 @@
 import { DiscordApiClient } from "./discord-api-client.js";
 import { createOrUpdateJournalEntry, hasRenderableContent } from "./journal-manager.js";
 import { registerSettings, ManualSyncAction } from "./settings-manager.js";
+import { registerSettingsUI } from "./ui-manager.js";
 
 class DiscordSync {
   constructor() {
@@ -103,42 +104,6 @@ class DiscordSync {
       console.log("Auto-sync stopped");
     }
   }
-
-  /**
-   * Wire up the manual sync button in the Foundry settings UI.
-   */
-  _wireSettingsButton() {
-    Hooks.on("renderSettings", (app, html) => {
-      const $settings = $(html);
-      const discordSection = $settings.find('[data-module="foundry-vtt-discord-sync"]');
-
-      if (!discordSection || discordSection.length === 0) return;
-
-      const syncButtonHtml = `
-        <div class="form-group">
-          <label>Manual Sync</label>
-          <button id="manualSyncButton" type="button" class="discord-sync-manual-sync-button">Manually Sync Now</button>
-          <p class="notes">Triggers an immediate synchronization with Discord.</p>
-        </div>
-      `;
-
-      discordSection.append(syncButtonHtml);
-
-      $('#manualSyncButton').on('click', async () => {
-        const $btn = $(this).prop('disabled', true).text('Syncing...');
-
-        try {
-          await this.manualSync();
-          ui.notifications.info("Manual sync completed successfully!");
-        } catch (error) {
-          console.error("Manual sync failed:", error);
-          ui.notifications.error(`Manual sync failed: ${error.message}`);
-        } finally {
-          $btn.prop('disabled', false).text('Manually Sync Now');
-        }
-      });
-    });
-  }
 }
 
 // Initialize the module when Foundry is ready
@@ -158,7 +123,7 @@ Hooks.once("ready", async function() {
     await discordSync.startAutoSync();
 
     // Wire up the manual sync button in the settings section
-    discordSync._wireSettingsButton();
+    registerSettingsUI(discordSync);
 
     console.log("Discord Sync Module loaded successfully");
 
