@@ -8,6 +8,45 @@ import { DiscordApiClient } from "./discord-api-client.js";
 import { createOrUpdateJournalEntry } from "./journal-manager.js";
 import { getDiscordSyncInstance } from "./module-state.js";
 
+const MODULE_ID = "foundry-vtt-discord-sync";
+
+/**
+ * Sanitize a numeric ID by stripping all non-numeric characters.
+ * Returns the cleaned string (may be empty if input was invalid).
+ * @param {*} id - Raw input value.
+ * @returns {string} Sanitized numeric string.
+ */
+function sanitizeNumericId(id) {
+  if (id == null) return "";
+  return String(id).replace(/\D/g, "");
+}
+
+/**
+ * Validate Discord configuration settings before a sync operation.
+ * Returns a structured result with validity flag and descriptive error messages.
+ * @returns {{ valid: boolean, errors: string[] }}
+ */
+function validateDiscordConfig() {
+  const errors = [];
+
+  const token = game.settings.get(MODULE_ID, "discordToken");
+  if (!token || String(token).trim() === "") {
+    errors.push("Discord Bot Token is not configured. Please check your module settings.");
+  }
+
+  const guildId = sanitizeNumericId(game.settings.get(MODULE_ID, "guildId"));
+  if (!guildId) {
+    errors.push("Guild ID is missing or invalid. It must be a numeric value.");
+  }
+
+  const forumChannelId = sanitizeNumericId(game.settings.get(MODULE_ID, "forumChannelId"));
+  if (!forumChannelId) {
+    errors.push("Forum Channel ID is missing or invalid. It must be a numeric value.");
+  }
+
+  return { valid: errors.length === 0, errors };
+}
+
 /**
  * Manages the lifecycle of Discord-to-Foundry synchronization, including
  * automatic interval-based sync and manual triggers.
@@ -41,9 +80,18 @@ export class DiscordSync {
 
   /**
    * Manually trigger a sync with Discord.
+   * Validates configuration before attempting any API calls.
    * @returns {Promise<void>}
    */
   async manualSync() {
+    const validation = validateDiscordConfig();
+    if (!validation.valid) {
+      for (const error of validation.errors) {
+        ui.notifications.warn(error);
+      }
+      return;
+    }
+
     const apiClient = this._ensureApiClient();
 
     // Connect to Discord (simulated for now)
@@ -51,8 +99,8 @@ export class DiscordSync {
     if (!connected) return;
 
     // Fetch posts from forum channel
-    const guildId = game.settings.get("foundry-vtt-discord-sync", "guildId");
-    const forumChannelId = game.settings.get("foundry-vtt-discord-sync", "forumChannelId");
+    const guildId = sanitizeNumericId(game.settings.get("foundry-vtt-discord-sync", "guildId"));
+    const forumChannelId = sanitizeNumericId(game.settings.get("foundry-vtt-discord-sync", "forumChannelId"));
     const posts = await apiClient.fetchForumPosts(guildId, forumChannelId);
 
     if (posts.length === 0) {

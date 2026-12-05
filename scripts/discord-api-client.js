@@ -19,7 +19,7 @@ export class DiscordApiClient {
    */
   async connect() {
     if (!this.token) {
-      ui.notifications.error("Please configure your Discord bot token in settings.");
+      ui.notifications.warn("Discord Bot Token is not configured. Please check your module settings.");
       return false;
     }
 
@@ -95,8 +95,16 @@ export class DiscordApiClient {
    * @returns {Promise<Array>} Array of parsed post objects (with comments populated).
    */
   async fetchForumPosts(guildId, forumChannelId) {
-    if (!guildId || !forumChannelId) {
-      ui.notifications.error("Please configure Guild ID and Forum Channel ID in settings.");
+    // Sanitize numeric IDs to prevent API errors from malformed input
+    guildId = String(guildId || "").replace(/\D/g, "");
+    forumChannelId = String(forumChannelId || "").replace(/\D/g, "");
+
+    if (!guildId) {
+      ui.notifications.warn("Guild ID is missing or invalid. It must be a numeric value.");
+      return [];
+    }
+    if (!forumChannelId) {
+      ui.notifications.warn("Forum Channel ID is missing or invalid. It must be a numeric value.");
       return [];
     }
 
