@@ -49,10 +49,38 @@ your-foundry-installation/
 │   └── foundry-vtt-discord-sync/
 │       ├── module.json
 │       ├── scripts/
-│       │   └── initialize.js
+│       │   ├── initialize.js      — Bootstrapping glue; hooks into Foundry lifecycle
+│       │   ├── sync-engine.js     — DiscordSync class managing auto-sync lifecycle
+│       │   ├── discord-api-client.js — HTTP communication with Discord REST API
+│       │   ├── journal-manager.js  — Foundry journal entry creation and updates
+│       │   ├── settings-manager.js — Settings registration with Foundry VTT
+│       │   └── ui-manager.js       — Settings UI wiring (manual sync button)
 │       └── styles/
-│           └── style.css
+│           └── style.css          — Manual sync button styling
 ```
+
+## Module Architecture
+
+| File | Responsibility |
+|------|---------------|
+| `initialize.js` | Entry point; hooks into `Hooks.once("ready")`, registers settings, wires UI, creates singleton instance |
+| `sync-engine.js` | `DiscordSync` class — manages auto-sync lifecycle (start/stop), orchestrates manual sync operations |
+| `discord-api-client.js` | `DiscordApiClient` class — handles all HTTP communication with Discord REST API, includes retry logic and markdown→HTML conversion pipeline |
+| `journal-manager.js` | Journal entry CRUD — creates/updates Foundry journal entries from Discord posts, preserves user-created pages |
+| `settings-manager.js` | Settings registration — registers all module settings and the manual sync menu action with Foundry VTT |
+| `ui-manager.js` | UI wiring — renders the manual sync button in the module's settings section |
+| `module-state.js` | Singleton accessor — provides clean `setDiscordSyncInstance()` / `getDiscordSyncInstance()` pattern (no `window._*` pollution) |
+
+## Configuration Settings
+
+| Setting Key | Type | Default | Description |
+|-------------|------|---------|-------------|
+| `discordToken` | String | `""` | Discord bot token for API access |
+| `guildId` | String | `""` | Discord server/guild numeric ID |
+| `forumChannelId` | String | `""` | Forum channel ID to sync from |
+| `syncFrequency` | Number | `5` | Auto-sync interval in minutes |
+| `autoSyncEnabled` | Boolean | `false` | Enable automatic syncing |
+| `discordApiUrl` | String | `""` | Optional Discord API proxy URL (bypasses CORS) |
 
 ## Usage
 

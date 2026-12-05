@@ -6,7 +6,7 @@
 /**
  * Register the manual sync button inside the module's settings section.
  *
- * @param {object} discordSync - The DiscordSync instance (must have manualSync).
+ * @param {DiscordSync} discordSync - The DiscordSync instance (must have manualSync).
  */
 export function registerSettingsUI(discordSync) {
   Hooks.on("renderSettings", (app, html) => {
