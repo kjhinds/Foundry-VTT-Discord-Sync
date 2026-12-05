@@ -3,6 +3,8 @@
  * Settings registration for the Discord Sync module.
  */
 
+import { getDiscordSyncInstance } from "./module-state.js";
+
 const MODULE_ID = "foundry-vtt-discord-sync";
 
 /**
@@ -79,9 +81,10 @@ export function registerSettings() {
 class ManualSyncAction extends FormApplication {
   render() {
     // Triggered when the user clicks "Sync Now" in module settings.
-    // The actual DiscordSync instance is stored on window by initialize.js.
-    if (window._discordSyncInstance) {
-      window._discordSyncInstance.manualSync();
+    // The actual DiscordSync instance is registered via module-state.js.
+    const discordSync = getDiscordSyncInstance();
+    if (discordSync) {
+      discordSync.manualSync();
     }
   }
 }

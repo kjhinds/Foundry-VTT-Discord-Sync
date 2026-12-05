@@ -1,28 +1,3 @@
-/* Discord Sync Module Styles */
-
-.discord-sync-settings {
-  padding: 10px;
-}
-
-.discord-sync-settings .form-group {
-  margin-bottom: 15px;
-}
-
-.discord-sync-settings label {
-  display: block;
-  font-weight: bold;
-  margin-bottom: 5px;
-}
-
-.discord-sync-settings input[type="text"],
-.discord-sync-settings input[type="number"] {
-  width: 100%;
-  padding: 5px;
-  border: 1px solid #ccc;
-  border-radius: 3px;
-  box-sizing: border-box;
-}
-
 /* Manual sync button styling */
 .discord-sync-manual-sync-button {
   background-color: #28a745;
@@ -42,54 +17,4 @@
 .discord-sync-manual-sync-button:disabled {
   background-color: #6c757d;
   cursor: not-allowed;
-}
-
-.discord-sync-notification {
-  position: fixed;
-  top: 20px;
-  right: 20px;
-  padding: 10px 20px;
-  border-radius: 4px;
-  color: white;
-  z-index: 1000;
-  opacity: 0.9;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
-}
-
-.discord-sync-notification.info {
-  background-color: #17a2b8;
-}
-
-.discord-sync-notification.success {
-  background-color: #28a745;
-}
-
-.discord-sync-notification.error {
-  background-color: #dc3545;
-}
-
-/* Discord Sync Settings Panel */
-.discord-sync-config-panel {
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  padding: 15px;
-  margin-top: 10px;
-  background-color: #f8f9fa;
-}
-
-.discord-sync-config-header {
-  font-weight: bold;
-  color: #333;
-  margin-bottom: 10px;
-  border-bottom: 1px solid #eee;
-  padding-bottom: 5px;
-}
-
-.discord-sync-config-section {
-  margin-bottom: 20px;
-}
-
-.discord-sync-config-section h4 {
-  margin-top: 0;
-  color: #555;
 }
