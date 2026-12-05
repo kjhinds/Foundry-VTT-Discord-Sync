@@ -9,7 +9,19 @@ const MODULE_ID = "foundry-vtt-discord-sync";
 
 /**
  * Register all module settings and menus with Foundry VTT.
- * Call once during module initialization.
+ *
+ * This function must be called synchronously during module initialization,
+ * before any async operations (e.g., startAutoSync) begin, to ensure that
+ * setting values are available when the Discord client connects.
+ *
+ * Registered settings:
+ * - discordToken       : Discord bot authentication token
+ * - guildId            : Target Discord server/guild ID
+ * - forumChannelId     : Forum channel to sync from
+ * - syncFrequency      : Auto-sync interval in minutes (default 5)
+ * - autoSyncEnabled    : Toggle for automatic syncing
+ * - discordApiUrl      : Optional CORS proxy URL
+ * - manualSync         : Settings menu action that triggers a one-off sync
  */
 export function registerSettings() {
   game.settings.register(MODULE_ID, "discordToken", {

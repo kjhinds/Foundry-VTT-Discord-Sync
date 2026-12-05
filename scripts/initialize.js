@@ -23,12 +23,19 @@ Hooks.once("ready", async function () {
   const discordSync = new DiscordSync();
 
   try {
-    await registerSettings();
+    // Register settings synchronously before any async work begins.
+    registerSettings();
+  } catch (error) {
+    console.error("Failed to register module settings:", error);
+    ui.notifications.error("Failed to register module settings: " + error.message);
+    return;
+  }
 
-    // Start auto sync if enabled
+  try {
+    // Start auto-sync if enabled (runs after settings are registered).
     await discordSync.startAutoSync();
 
-    // Wire up the manual sync button in the settings section
+    // Wire up the manual sync button in the settings section.
     registerSettingsUI(discordSync);
 
     // Expose discordSync via the module-state accessor so other modules can reach it.
