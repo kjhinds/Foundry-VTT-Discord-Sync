@@ -6,7 +6,6 @@
 
 import { DiscordApiClient } from "./discord-api-client.js";
 import { createOrUpdateJournalEntry } from "./journal-manager.js";
-import { getDiscordSyncInstance } from "./module-state.js";
 
 const MODULE_ID = "foundry-vtt-discord-sync";
 
@@ -71,8 +70,8 @@ export class DiscordSync {
   _ensureApiClient() {
     if (this.apiClient) return this.apiClient;
 
-    const token = game.settings.get("foundry-vtt-discord-sync", "discordToken");
-    const apiUrl = game.settings.get("foundry-vtt-discord-sync", "discordApiUrl") || "https://discord.com/api/v10";
+    const token = game.settings.get(MODULE_ID, "discordToken");
+    const apiUrl = game.settings.get(MODULE_ID, "discordApiUrl") || "https://discord.com/api/v10";
 
     this.apiClient = new DiscordApiClient(apiUrl, token);
     return this.apiClient;
@@ -99,8 +98,8 @@ export class DiscordSync {
     if (!connected) return;
 
     // Fetch posts from forum channel
-    const guildId = sanitizeNumericId(game.settings.get("foundry-vtt-discord-sync", "guildId"));
-    const forumChannelId = sanitizeNumericId(game.settings.get("foundry-vtt-discord-sync", "forumChannelId"));
+    const guildId = sanitizeNumericId(game.settings.get(MODULE_ID, "guildId"));
+    const forumChannelId = sanitizeNumericId(game.settings.get(MODULE_ID, "forumChannelId"));
     const posts = await apiClient.fetchForumPosts(guildId, forumChannelId);
 
     if (posts.length === 0) {
