@@ -6,6 +6,57 @@
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
 
 // ---------------------------------------------------------------------------
+// Folder color palette — 20 standard colors used for tag folder theming.
+// Each entry is a hex string; the same tag always receives the same color.
+// ---------------------------------------------------------------------------
+
+const FOLDER_COLOR_PALETTE = [
+  "#e74c3c", // red
+  "#e67e22", // orange
+  "#f1c40f", // yellow
+  "#2ecc71", // green
+  "#1abc9c", // teal
+  "#3498db", // blue
+  "#9b59b6", // purple
+  "#e91e63", // pink
+  "#ff5722", // deep orange
+  "#607d8b", // blue grey
+  "#795548", // brown
+  "#00bcd4", // cyan
+  "#8bc34a", // light green
+  "#cddc39", // lime
+  "#ff9800", // deep orange (light)
+  "#673ab7", // deep purple
+  "#3f51b5", // indigo
+  "#009688", // material teal
+  "#4caf50", // material green
+  "#ff4081"  // vivid pink
+];
+
+/**
+ * Resolve a tag name to its assigned folder color.
+ * Checks the existing folder's flags first; if no color is stored, picks one
+ * from the palette using a simple hash of the tag name so the same tag always
+ * gets the same color deterministically.
+ *
+ * @param {Folder} folder - The Foundry folder document.
+ * @returns {string|null} Hex color string or null.
+ */
+function getFolderColor(folder) {
+  // Return an already-assigned color from flags if present.
+  const stored = folder.flags?.[DISCORD_SYNC_FLAG_KEY]?.folderColor;
+  if (stored && typeof stored === "string") return stored;
+
+  // Deterministic hash-based selection so the same tag always gets the same color.
+  const name = folder.name || "";
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) {
+    hash = ((hash << 5) - hash + name.charCodeAt(i)) | 0;
+  }
+  return FOLDER_COLOR_PALETTE[Math.abs(hash) % FOLDER_COLOR_PALETTE.length];
+}
+
+// ---------------------------------------------------------------------------
 // Tag folder helpers
 // ---------------------------------------------------------------------------
 
@@ -25,7 +76,8 @@ function sanitizeFolderName(tagName) {
 
 /**
  * Find or create a journal folder by name under the root.
- * Returns the existing or newly created Folder document.
+ * Assigns a deterministic color from a 20-color palette on first creation,
+ * then persists it via flags so the same tag always gets the same color.
  * @param {string} folderName - Desired folder name.
  * @returns {Promise<Folder>} The found or created folder.
  */
@@ -38,16 +90,37 @@ async function getOrCreateTagFolder(folderName) {
   );
   if (existing) {
     console.log(`[Discord Sync] Using existing tag folder: "${safeName}"`);
+
+    // Assign a color to folders created before this feature existed.
+    const hasColor = !!(existing.flags?.[DISCORD_SYNC_FLAG_KEY]?.folderColor);
+    if (!hasColor) {
+      const color = getFolderColor(existing);
+      await existing.update({
+        [`flags.${DISCORD_SYNC_FLAG_KEY}.folderColor`]: color,
+        [`color`]: color
+      });
+      console.log(`[Discord Sync] Assigned color "${color}" to tag folder: "${safeName}"`);
+    }
     return existing;
   }
 
-  // Create the folder
+  // Determine the color for this new folder (deterministic from name).
+  const tempFolder = { name: safeName };
+  const color = getFolderColor(tempFolder);
+
+  // Create the folder with its assigned color.
   try {
     const created = await Folder.create({
       name: safeName,
-      type: CONST.FOLDER_DOCUMENT_TYPES[5]
+      type: CONST.FOLDER_DOCUMENT_TYPES[5],
+      color: color,
+      flags: {
+        [DISCORD_SYNC_FLAG_KEY]: {
+          folderColor: color
+        }
+      }
     });
-    console.log(`[Discord Sync] Created tag folder: "${safeName}"`);
+    console.log(`[Discord Sync] Created tag folder "${safeName}" with color "${color}"`);
     return created;
   } catch (err) {
     console.warn(`[Discord Sync] Failed to create tag folder "${safeName}":`, err.message);
