@@ -8,6 +8,12 @@ import { escapeHtml } from "./markdown-converter.js";
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
 const MODULE_ID = "foundry-vtt-discord-sync";
 
+/**
+ * Default ownership level for all Discord-synced journal entries and folders.
+ * OBSERVER (1) makes them visible to all players.
+ */
+const DEFAULT_OWNERSHIP = CONST.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 1;
+
 // ---------------------------------------------------------------------------
 // Folder color palette — 12 standard colors used for tag folder theming.
 // Each entry is a hex string; the same tag always receives the same color.
@@ -96,6 +102,7 @@ async function getOrCreateRootFolder() {
     const created = await Folder.create({
       name: safeName,
       type: CONST.FOLDER_DOCUMENT_TYPES[5],
+      defaultPermission: DEFAULT_OWNERSHIP,
       flags: {
         [DISCORD_SYNC_FLAG_KEY]: { isRootFolder: true }
       }
@@ -198,6 +205,7 @@ async function getOrCreateTagFolder(folderName) {
     name: safeName,
     type: CONST.FOLDER_DOCUMENT_TYPES[5],
     color: color,
+    defaultPermission: DEFAULT_OWNERSHIP,
     flags: {
       [DISCORD_SYNC_FLAG_KEY]: {
         folderColor: color
@@ -371,6 +379,7 @@ async function createOrUpdateJournalEntry(postData) {
       const entryData = {
         name: title,
         folder: targetFolder,
+        defaultPermission: DEFAULT_OWNERSHIP,
         flags: {
           [DISCORD_SYNC_FLAG_KEY]: entryFlags
         },
@@ -395,6 +404,7 @@ async function createOrUpdateJournalEntry(postData) {
     // would replace user-created pages.
     await existingEntry.update({
       name: title,
+      defaultPermission: DEFAULT_OWNERSHIP,
       [`flags.${DISCORD_SYNC_FLAG_KEY}.author`]: author.name,
       [`flags.${DISCORD_SYNC_FLAG_KEY}.timestamp`]: timestamp,
       "flags.discordSync.lastUpdated": entryFlags.lastUpdated,
@@ -414,7 +424,7 @@ async function createOrUpdateJournalEntry(postData) {
       console.log(
         `[Discord Sync] Moving post "${title}" from folder "${currentFolderId || 'root'}" to target folder "${newTargetFolder || 'root'}"`
       );
-      await existingEntry.update({ folder: newTargetFolder });
+      await existingEntry.update({ folder: newTargetFolder, defaultPermission: DEFAULT_OWNERSHIP });
     }
 
     // Index existing pages by their discordSync.messageId for efficient lookup.
@@ -718,6 +728,7 @@ async function updateLastSessionJournal(posts) {
   const entryData = {
     name: safeName,
     folder: rootFolder?.id ?? null,
+    defaultPermission: DEFAULT_OWNERSHIP,
     pages,
     flags: {
       [DISCORD_SYNC_FLAG_KEY]: { lastSessionJournal: true, lastSyncedAt: Date.now() }
@@ -747,6 +758,7 @@ async function updateLastSessionJournal(posts) {
   // Update entry-level metadata.
   await existingEntry.update({
     name: safeName,
+    defaultPermission: DEFAULT_OWNERSHIP,
     [`flags.${DISCORD_SYNC_FLAG_KEY}.lastSyncedAt`]: Date.now()
   });
 

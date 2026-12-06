@@ -46,6 +46,20 @@ Hooks.once("ready", async function () {
     console.error("Failed to initialize Discord Sync module:", error);
     ui.notifications.error("Failed to initialize Discord Sync module: " + error.message);
   }
+
+  // If auto-sync is enabled, trigger the first sync 1 minute after world load.
+  const autoSyncEnabled = game.settings.get("foundry-vtt-discord-sync", "autoSyncEnabled");
+  if (autoSyncEnabled) {
+    setTimeout(async () => {
+      console.log("[Discord Sync] Triggering initial auto-sync 1 minute after world load...");
+      try {
+        await discordSync.manualSync();
+        console.log("[Discord Sync] Initial auto-sync completed.");
+      } catch (error) {
+        console.error("[Discord Sync] Initial auto-sync failed:", error);
+      }
+    }, 60000); // 1 minute
+  }
 });
 
 /**
