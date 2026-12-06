@@ -1,6 +1,5 @@
 /**
  * Discord API client – handles all HTTP communication with the Discord REST API.
- * Extracted from initialize.js as a standalone module.
  */
 
 // ---------------------------------------------------------------------------
@@ -112,6 +111,7 @@ function strikethrough(text) {
 
 /**
  * Convert blockquotes: > text → <blockquote>text</blockquote>.
+ * Note: called after escapeHtml, so &gt; is already escaped.
  * @param {string} text
  * @returns {string}
  */

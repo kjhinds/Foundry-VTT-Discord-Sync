@@ -1,6 +1,6 @@
 /**
  * Journal Manager – handles all Foundry journal entry creation and updates
- * for synced Discord posts. Extracted from initialize.js.
+ * for synced Discord posts.
  */
 
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
@@ -383,7 +383,7 @@ async function createOrUpdateJournalEntry(postData) {
   } catch (error) {
     console.error("Error creating/updating journal entry:", error);
     ui.notifications.error(
-      `Failed to sync post "${postData.title}": ${error.message}`
+      `Failed to sync post "${title}": ${error.message}`
     );
     throw error;
   }

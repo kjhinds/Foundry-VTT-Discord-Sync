@@ -1,6 +1,5 @@
 /**
  * UI Manager – handles all Foundry settings UI wiring for the Discord Sync module.
- * Extracted from initialize.js to keep the DiscordSync class focused on sync orchestration.
  */
 
 /**

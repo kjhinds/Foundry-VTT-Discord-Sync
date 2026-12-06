@@ -1,7 +1,5 @@
 /**
  * Sync Engine – orchestrates Discord ↔ Foundry journal synchronization.
- * Extracted from initialize.js so that initialization logic and business
- * logic live in separate, testable modules.
  */
 
 import { DiscordApiClient } from "./discord-api-client.js";
@@ -94,7 +92,6 @@ export class DiscordSync {
 
     const apiClient = this._ensureApiClient();
 
-    // Connect to Discord (simulated for now)
     const connected = await apiClient.connect();
     if (!connected) return;
 
