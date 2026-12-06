@@ -91,6 +91,7 @@ export function channelMention(text) {
 
 /**
  * Convert role mentions: <@&amp;1234567890> (HTML-escaped by escapeHtml).
+ * Called after escapeHtml, so & is already &amp;.
  * @param {string} text
  * @returns {string}
  */

@@ -6,7 +6,7 @@
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
 
 // ---------------------------------------------------------------------------
-// Folder color palette — 20 standard colors used for tag folder theming.
+// Folder color palette — 12 standard colors used for tag folder theming.
 // Each entry is a hex string; the same tag always receives the same color.
 // ---------------------------------------------------------------------------
 
@@ -19,17 +19,9 @@ const FOLDER_COLOR_PALETTE = [
   "#3498db", // blue
   "#9b59b6", // purple
   "#e91e63", // pink
-  "#ff5722", // deep orange
   "#607d8b", // blue grey
   "#795548", // brown
-  "#00bcd4", // cyan
-  "#8bc34a", // light green
-  "#cddc39", // lime
-  "#ff9800", // deep orange (light)
   "#673ab7", // deep purple
-  "#3f51b5", // indigo
-  "#009688", // material teal
-  "#4caf50", // material green
   "#ff4081"  // vivid pink
 ];
 
@@ -76,7 +68,7 @@ function sanitizeFolderName(tagName) {
 
 /**
  * Find or create a journal folder by name under the root.
- * Assigns a deterministic color from a 20-color palette on first creation,
+ * Assigns a deterministic color from a 12-color palette on first creation,
  * then persists it via flags so the same tag always gets the same color.
  * @param {string} folderName - Desired folder name.
  * @returns {Promise<Folder>} The found or created folder.

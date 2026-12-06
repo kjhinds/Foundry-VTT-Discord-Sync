@@ -232,10 +232,6 @@ export class DiscordApiClient {
    * @returns {Promise<Array>} Array of parsed post objects (with comments populated).
    */
   async fetchForumPosts(guildId, forumChannelId, includeArchived = false) {
-    // Sanitize numeric IDs to prevent API errors from malformed input
-    guildId = String(guildId || "").replace(/\D/g, "");
-    forumChannelId = String(forumChannelId || "").replace(/\D/g, "");
-
     if (!guildId) {
       ui.notifications.warn("Guild ID is missing or invalid. It must be a numeric value.");
       return [];
