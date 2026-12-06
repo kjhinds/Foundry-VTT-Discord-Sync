@@ -78,6 +78,15 @@ export function registerSettings() {
     default: ""
   });
 
+  game.settings.register(MODULE_ID, "rootFolderName", {
+    name: "Root Folder Name (optional)",
+    hint: "If set, tag folders will be created as children of this folder instead of at the root level. The folder will be created automatically if it does not exist.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: ""
+  });
+
   game.settings.registerMenu(MODULE_ID, "manualSync", {
     name: "Manual Sync",
     label: "Sync Now",

@@ -4,6 +4,7 @@
  */
 
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
+const MODULE_ID = "foundry-vtt-discord-sync";
 
 // ---------------------------------------------------------------------------
 // Folder color palette — 12 standard colors used for tag folder theming.
@@ -67,19 +68,109 @@ function sanitizeFolderName(tagName) {
 }
 
 /**
- * Find or create a journal folder by name under the root.
+ * Resolve or create the configured root folder used to nest all tag folders.
+ * Returns null when no root folder name is configured (legacy behaviour:
+ * tag folders live at the Foundry root level).
+ *
+ * @returns {Promise<Folder|null>} The root folder, or null.
+ */
+async function getOrCreateRootFolder() {
+  const rootName = game.settings?.get(MODULE_ID, "rootFolderName");
+  if (!rootName || String(rootName).trim() === "") return null;
+
+  const safeName = sanitizeFolderName(rootName);
+
+  // Check for an existing root folder.
+  const existing = game.folders?.contents.find(
+    f => f.type === CONST.FOLDER_DOCUMENT_TYPES[5] && f.name === safeName
+  );
+  if (existing) {
+    console.log(`[Discord Sync] Using existing root folder: "${safeName}"`);
+    return existing;
+  }
+
+  // Create the root folder at the top level.
+  try {
+    const created = await Folder.create({
+      name: safeName,
+      type: CONST.FOLDER_DOCUMENT_TYPES[5],
+      flags: {
+        [DISCORD_SYNC_FLAG_KEY]: { isRootFolder: true }
+      }
+    });
+    console.log(`[Discord Sync] Created root folder: "${safeName}"`);
+    return created;
+  } catch (err) {
+    console.warn(`[Discord Sync] Failed to create root folder "${safeName}":`, err.message);
+    return null;
+  }
+}
+
+/**
+ * Find an existing folder by name among the children of a given parent.
+ * Traverses the full folder hierarchy since game.folders.contents does not
+ * guarantee inclusion of deeply nested folders.
+ *
+ * @param {string} parentId   - ID of the parent folder (null for root level).
+ * @param {string} folderName - Name to search for.
+ * @returns {Folder|undefined}
+ */
+function findFolderByName(parentId, folderName) {
+  const allFolders = game.folders?.contents ?? Folder.collection?.contents ?? [];
+  // Build a lookup: parentId -> [children]
+  const childrenMap = new Map();
+  for (const f of allFolders) {
+    if (f.type !== CONST.FOLDER_DOCUMENT_TYPES[5]) continue;
+    const key = f.parent ?? null;
+    if (!childrenMap.has(key)) childrenMap.set(key, []);
+    childrenMap.get(key).push(f);
+  }
+
+  /** @type {Folder|undefined} */
+  let result;
+  /**
+   * DFS traversal starting from `parentId`.
+   * @param {string|null} pid
+   */
+  function search(pid) {
+    const kids = childrenMap.get(pid) ?? [];
+    for (const child of kids) {
+      if (child.name === folderName) { result = child; return; }
+      search(child.id);
+      if (result) return;
+    }
+  }
+  search(parentId);
+  return result;
+}
+
+/**
+ * Find or create a journal folder by name under the configured root folder.
+ * When no root folder is configured, falls back to the existing behaviour of
+ * creating/finding folders at the Foundry root level.
  * Assigns a deterministic color from a 12-color palette on first creation,
  * then persists it via flags so the same tag always gets the same color.
+ *
  * @param {string} folderName - Desired folder name.
  * @returns {Promise<Folder>} The found or created folder.
  */
 async function getOrCreateTagFolder(folderName) {
   const safeName = sanitizeFolderName(folderName);
 
-  // Check if a folder with this exact name already exists at root level
-  const existing = game.folders?.contents.find(
-    f => f.type === CONST.FOLDER_DOCUMENT_TYPES[5] && f.name === safeName
-  );
+  // Try to find an existing tag folder under the root first.
+  const rootFolder = await getOrCreateRootFolder();
+
+  let existing;
+  if (rootFolder) {
+    // Search among children of the root folder via DFS traversal.
+    existing = findFolderByName(rootFolder.id, safeName);
+  }
+
+  if (!existing) {
+    // Fallback: search at root level (legacy folders or no root configured).
+    existing = findFolderByName(null, safeName);
+  }
+
   if (existing) {
     console.log(`[Discord Sync] Using existing tag folder: "${safeName}"`);
 
@@ -100,19 +191,26 @@ async function getOrCreateTagFolder(folderName) {
   const tempFolder = { name: safeName };
   const color = getFolderColor(tempFolder);
 
+  // Build creation data — include parent if we have a root folder.
+  const createData = {
+    name: safeName,
+    type: CONST.FOLDER_DOCUMENT_TYPES[5],
+    color: color,
+    flags: {
+      [DISCORD_SYNC_FLAG_KEY]: {
+        folderColor: color
+      }
+    }
+  };
+
+  if (rootFolder) {
+    createData.folder = rootFolder.id;
+  }
+
   // Create the folder with its assigned color.
   try {
-    const created = await Folder.create({
-      name: safeName,
-      type: CONST.FOLDER_DOCUMENT_TYPES[5],
-      color: color,
-      flags: {
-        [DISCORD_SYNC_FLAG_KEY]: {
-          folderColor: color
-        }
-      }
-    });
-    console.log(`[Discord Sync] Created tag folder "${safeName}" with color "${color}"`);
+    const created = await Folder.create(createData);
+    console.log(`[Discord Sync] Created tag folder "${safeName}" with color "${color}"${rootFolder ? ` under "${rootFolder.name}"` : ""}`);
     return created;
   } catch (err) {
     console.warn(`[Discord Sync] Failed to create tag folder "${safeName}":`, err.message);
