@@ -570,7 +570,7 @@ export class DiscordApiClient {
     try {
       const data = await withRetry(async () => {
         const res = await fetch(
-          `${this.apiUrl}/guilds/${guildId}/users/@me/threads/archived/public?limit=100`,
+          `${this.apiUrl}/channels/${forumChannelId}/threads/archived/public?limit=100`,
           { headers: { "Authorization": `Bot ${this.token}` } }
         );
 
