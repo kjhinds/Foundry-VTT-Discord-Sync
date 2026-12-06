@@ -80,6 +80,7 @@ export class DiscordSync {
   /**
    * Manually trigger a sync with Discord.
    * Validates configuration before attempting any API calls.
+   * Fetches both active and archived forum posts (full history).
    * @returns {Promise<void>}
    */
   async manualSync() {
@@ -97,10 +98,10 @@ export class DiscordSync {
     const connected = await apiClient.connect();
     if (!connected) return;
 
-    // Fetch posts from forum channel
+    // Fetch ALL posts from forum channel (active + archived)
     const guildId = sanitizeNumericId(game.settings.get(MODULE_ID, "guildId"));
     const forumChannelId = sanitizeNumericId(game.settings.get(MODULE_ID, "forumChannelId"));
-    const posts = await apiClient.fetchForumPosts(guildId, forumChannelId);
+    const posts = await apiClient.fetchForumPosts(guildId, forumChannelId, true);
 
     if (posts.length === 0) {
       ui.notifications.info("No new posts found.");
@@ -121,6 +122,7 @@ export class DiscordSync {
   /**
    * Start automatic synchronization at configured intervals.
    * Reads current settings from game.settings so it always uses the latest values.
+   * Auto-sync only fetches active (recent) threads, not archived ones.
    */
   async startAutoSync() {
     const enabled = game.settings.get("foundry-vtt-discord-sync", "autoSyncEnabled");
@@ -134,7 +136,29 @@ export class DiscordSync {
     // Set up new interval
     this.intervalId = setInterval(async () => {
       try {
-        await this.manualSync();
+        const validation = validateDiscordConfig();
+        if (!validation.valid) {
+          console.warn("Auto sync skipped — invalid config:", validation.errors);
+          return;
+        }
+
+        const apiClient = this._ensureApiClient();
+        await apiClient.connect();
+
+        // Auto-sync: only active (recent) threads, no archived.
+        const guildId = sanitizeNumericId(game.settings.get(MODULE_ID, "guildId"));
+        const forumChannelId = sanitizeNumericId(game.settings.get(MODULE_ID, "forumChannelId"));
+        const posts = await apiClient.fetchForumPosts(guildId, forumChannelId, false);
+
+        if (posts.length === 0) return;
+
+        for (const post of posts) {
+          try {
+            await createOrUpdateJournalEntry(post);
+          } catch (error) {
+            console.error(`Error syncing post "${post.title}":`, error);
+          }
+        }
       } catch (error) {
         console.error("Auto sync failed:", error);
         ui.notifications.error("Automatic sync failed. Check logs for details.");

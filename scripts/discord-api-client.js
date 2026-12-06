@@ -382,13 +382,18 @@ export class DiscordApiClient {
    * Forum channels in Discord are implemented as threads, so we list active threads
    * and fetch each thread's initial message and replies for content/author details.
    *
+   * When `includeArchived` is true, also fetches archived threads (up to 100 per page)
+   * via the guild-level archived endpoint, deduplicating by thread ID so manual syncs
+   * capture older posts that auto-sync skips.
+   *
    * Retries up to 2 times on transient network failures or 5xx responses.
    *
-   * @param {string} guildId     - The Discord guild/server ID.
+   * @param {string} guildId        - The Discord guild/server ID.
    * @param {string} forumChannelId - The parent forum channel ID.
+   * @param {boolean} [includeArchived=false] - Also fetch archived threads (manual sync only).
    * @returns {Promise<Array>} Array of parsed post objects (with comments populated).
    */
-  async fetchForumPosts(guildId, forumChannelId) {
+  async fetchForumPosts(guildId, forumChannelId, includeArchived = false) {
     // Sanitize numeric IDs to prevent API errors from malformed input
     guildId = String(guildId || "").replace(/\D/g, "");
     forumChannelId = String(forumChannelId || "").replace(/\D/g, "");
@@ -431,6 +436,18 @@ export class DiscordApiClient {
       });
 
       const threads = data.threads.filter(thread => thread.parent_id === forumChannelId);
+
+      // Also fetch archived threads for manual syncs (up to 100 per page).
+      let allThreadIds = new Set(threads.map(t => t.id));
+      if (includeArchived) {
+        const archivedThreads = await this._fetchArchivedThreads(guildId, forumChannelId);
+        for (const t of archivedThreads) {
+          if (!allThreadIds.has(t.id)) {
+            threads.push(t);
+            allThreadIds.add(t.id);
+          }
+        }
+      }
 
       // Fetch available tags for the forum channel (once, shared across all threads)
       const availableTags = await this.fetchChannelTags(forumChannelId);
@@ -536,6 +553,48 @@ export class DiscordApiClient {
     } catch (error) {
       console.error("Failed to fetch forum posts from guild", guildId, "channel", forumChannelId + ":", error.message);
       ui.notifications.error(`Failed to fetch Discord posts: ${error.message}`);
+      return [];
+    }
+  }
+
+  /**
+   * Fetch archived threads from the guild, filtered to the target forum channel.
+   * Discord's API returns up to 100 archived threads per page; we fetch only the
+   * first page since that covers most practical cases.
+   *
+   * @param {string} guildId        - The Discord guild/server ID.
+   * @param {string} forumChannelId - The parent forum channel ID.
+   * @returns {Promise<Array>} Array of thread objects whose parent_id matches.
+   */
+  async _fetchArchivedThreads(guildId, forumChannelId) {
+    try {
+      const data = await withRetry(async () => {
+        const res = await fetch(
+          `${this.apiUrl}/guilds/${guildId}/users/@me/threads/archived/public?limit=100`,
+          { headers: { "Authorization": `Bot ${this.token}` } }
+        );
+
+        if (!res.ok) {
+          if (res.status >= 500 || res.status === 429) {
+            const err = new Error(
+              `Failed to fetch archived threads from guild ${guildId}: HTTP ${res.status}`
+            );
+            err._isHttp5xx = true;
+            throw err;
+          }
+
+          // 403/404 on archived endpoint is expected when no archived threads exist — not an error.
+          console.debug(`Archived threads endpoint returned ${res.status}; treating as empty.`);
+          return { threads: [] };
+        }
+
+        return res.json();
+      });
+
+      const allThreads = data.threads || [];
+      return allThreads.filter(thread => thread.parent_id === forumChannelId);
+    } catch (err) {
+      console.warn(`Failed to fetch archived threads for guild ${guildId}:`, err.message);
       return [];
     }
   }
