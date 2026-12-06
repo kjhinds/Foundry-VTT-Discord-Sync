@@ -295,6 +295,22 @@ async function createOrUpdateJournalEntry(postData) {
       "flags.discordSync.source": "discord"
     });
 
+    // Determine the new target folder based on current tags and move if changed.
+    let newTargetFolder = null;
+
+    if (tags && tags.length > 0) {
+      const firstTagFolder = await getOrCreateTagFolder(tags[0]);
+      if (firstTagFolder) newTargetFolder = firstTagFolder.id;
+    }
+
+    const currentFolderId = existingEntry.folder ?? null;
+    if (currentFolderId !== newTargetFolder) {
+      console.log(
+        `[Discord Sync] Moving post "${title}" from folder "${currentFolderId || 'root'}" to target folder "${newTargetFolder || 'root'}"`
+      );
+      await existingEntry.update({ folder: newTargetFolder });
+    }
+
     // Index existing pages by their discordSync.messageId for efficient lookup.
     const pagesByMessageId = new Map();
     const duplicatePageIds = [];
