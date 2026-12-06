@@ -78,6 +78,65 @@ export class DiscordApiClient {
   constructor(apiUrl, token) {
     this.apiUrl = apiUrl;
     this.token = token;
+    // Cache for guild member data (key: `${guildId}:${userId}`) to avoid repeated API calls.
+    this._memberCache = new Map();
+  }
+
+  /**
+   * Fetch guild member data (nickname) from Discord REST API with caching.
+   * Handles 404 gracefully for users who have left the server.
+   *
+   * @param {string} guildId  - The Discord guild/server ID.
+   * @param {string} userId   - The Discord user ID.
+   * @returns {Promise<{nick: string|null}|null>} Member object with `nick` property, or null on 404/error.
+   */
+  async _getGuildMember(guildId, userId) {
+    const cacheKey = `${guildId}:${userId}`;
+
+    // Return cached result if available
+    if (this._memberCache.has(cacheKey)) {
+      return this._memberCache.get(cacheKey);
+    }
+
+    try {
+      await withRetry(async () => {
+        const res = await fetch(
+          `${this.apiUrl}/guilds/${guildId}/members/${userId}`,
+          { headers: { "Authorization": `Bot ${this.token}` } }
+        );
+
+        if (!res.ok) {
+          if (res.status === 404) {
+            // User left the server — cache null to avoid repeated 404s.
+            const result = null;
+            this._memberCache.set(cacheKey, result);
+            throw new Error(`Member not found for user ${userId} in guild ${guildId}`);
+          }
+
+          if (res.status >= 500 || res.status === 429) {
+            const err = new Error(
+              `Failed to fetch member ${userId}: HTTP ${res.status}`
+            );
+            err._isHttp5xx = true;
+            throw err;
+          }
+
+          throw new Error(
+            `Failed to fetch member ${userId}: HTTP ${res.status}`
+          );
+        }
+
+        const member = await res.json();
+        this._memberCache.set(cacheKey, member);
+      });
+    } catch (err) {
+      // 404 or other non-retryable error — cache null.
+      if (!this._memberCache.has(cacheKey)) {
+        this._memberCache.set(cacheKey, null);
+      }
+    }
+
+    return this._memberCache.get(cacheKey);
   }
 
   /**
@@ -164,11 +223,13 @@ export class DiscordApiClient {
    * the caller must merge it separately.
    *
    * Retries up to 2 times on transient network failures or 5xx responses.
+   * Resolves each author's display name via the guild member endpoint with caching.
    *
    * @param {string} threadId - The Discord thread ID.
+   * @param {string} guildId  - The Discord guild/server ID (for resolving nicknames).
    * @returns {Promise<Array>} Array of parsed message objects.
    */
-  async fetchThreadMessages(threadId) {
+  async fetchThreadMessages(threadId, guildId) {
     try {
       const messages = await withRetry(async () => {
         const res = await fetch(
@@ -190,26 +251,44 @@ export class DiscordApiClient {
         return res.json();
       });
 
+      // Collect unique user IDs and resolve their display names in parallel.
+      const userIds = [...new Set(messages.map(msg => msg.author?.id).filter(Boolean))];
+      const displayNameMap = new Map();
+
+      if (guildId && userIds.length > 0) {
+        await Promise.all(
+          userIds.map(async (userId) => {
+            const member = await this._getGuildMember(guildId, userId);
+            // Priority: server nick → global_name → username
+            displayNameMap.set(userId, member?.nick || null);
+          })
+        );
+      }
+
       return messages
         // Keep ordinary messages and Discord replies; ignore system events.
         .filter(msg =>
           (msg.type === 0 || msg.type === 19) &&
           String(msg.id) !== String(threadId)
         )
-        .map(msg => ({
-          id: msg.id,
-          content: this._discordToHtml(msg.content || ""),
-          author: {
-            name: (msg.author?.globalName || msg.author?.username || "Unknown"),
-            username: msg.author?.username || "Unknown",
-            avatar: msg.author?.avatar
-              ? `https://cdn.discordapp.com/avatars/${msg.author.id}/${msg.author.avatar}.png`
-              : null,
-            id: msg.author?.id
-          },
-          timestamp: Date.parse(msg.timestamp),
-          editedAt: msg.edited_timestamp ? Date.parse(msg.edited_timestamp) : null
-        }))
+        .map(msg => {
+          const userId = msg.author?.id;
+          const serverNick = displayNameMap.get(userId);
+          const fallbackName = msg.author?.global_name || msg.author?.username || "Unknown";
+          const name = serverNick ?? fallbackName;
+
+          return {
+            id: msg.id,
+            content: this._discordToHtml(msg.content || ""),
+            author: {
+              name: name,
+              username: msg.author?.username || "Unknown",
+              id: userId
+            },
+            timestamp: Date.parse(msg.timestamp),
+            editedAt: msg.edited_timestamp ? Date.parse(msg.edited_timestamp) : null
+          };
+        })
         .sort((a, b) => a.timestamp - b.timestamp);
     } catch (err) {
       console.error(`Failed to fetch thread messages for ${threadId}:`, err.message);
@@ -355,14 +434,27 @@ export class DiscordApiClient {
           const timestamp = Date.parse(op?.timestamp || thread.created_at);
           const editedAt = op?.edited_timestamp ? Date.parse(op.edited_timestamp) : null;
 
-          // Fetch all reply messages for this thread
-          const replies = await this.fetchThreadMessages(thread.id);
+          // Resolve OP author's display name via guild member endpoint.
+          let opDisplayName = author.global_name || author.username || "Unknown";
+          if (guildId && author.id) {
+            try {
+              const member = await this._getGuildMember(guildId, author.id);
+              if (member?.nick) {
+                opDisplayName = member.nick;
+              }
+            } catch (err) {
+              // Silently fall back to global_name/username.
+            }
+          }
+
+          // Fetch all reply messages for this thread (pass guildId for nickname resolution).
+          const replies = await this.fetchThreadMessages(thread.id, guildId);
 
           // Resolve applied tag IDs to human-readable names
           const postTags = _resolveTagNames(thread.applied_tags, availableTags);
 
-          console.log(`[Discord Sync] Post "${thread.name}" (id: ${thread.id}) tags:`, JSON.stringify(postTags));
-
+          console.log(`[Discord Sync] Post "${thread.name}" by ${opDisplayName} (id: ${thread.id}) tags:`, JSON.stringify(postTags));
+          console.log("OP: ", op);
           posts.push({
             id: thread.id,
             title: thread.name,
@@ -370,11 +462,8 @@ export class DiscordApiClient {
               ? this._discordToHtml(op.content || "")
               : "",
             author: {
-              name: author.globalName || author.username || "Unknown",
+              name: opDisplayName,
               username: author.username || "Unknown",
-              avatar: author.avatar
-                ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.png`
-                : null,
               id: author.id
             },
             timestamp,
