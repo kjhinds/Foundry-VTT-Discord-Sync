@@ -376,7 +376,13 @@ async function createOrUpdateJournalEntry(postData) {
       };
 
       console.log("Creating new Discord post:", title);
-      return await JournalEntry.create(entryData);
+      const created = await JournalEntry.create(entryData);
+
+      // Default to multiple-page view (see: https://github.com/foundryvtt/foundryvtt/issues/14758)
+      await created.setFlag("core", "viewMode", 2);
+      console.log(`[Discord Sync] Set "${title}" to multiple-page view`);
+
+      return created;
     }
 
     // --- Existing entry update path ---
@@ -483,6 +489,13 @@ async function createOrUpdateJournalEntry(postData) {
 
     if (pagesToCreate.length > 0) {
       await existingEntry.createEmbeddedDocuments("JournalEntryPage", pagesToCreate);
+    }
+
+    // Ensure legacy entries also default to multiple-page view.
+    const currentViewMode = existingEntry.getFlag("core", "viewMode");
+    if (currentViewMode !== 2) {
+      await existingEntry.setFlag("core", "viewMode", 2);
+      console.log(`[Discord Sync] Set "${title}" to multiple-page view`);
     }
 
     return existingEntry;
