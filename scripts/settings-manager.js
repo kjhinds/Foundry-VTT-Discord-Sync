@@ -87,6 +87,15 @@ export function registerSettings() {
     default: ""
   });
 
+  game.settings.register(MODULE_ID, "lastSessionJournalName", {
+    name: "Last Session Journal Name",
+    hint: "The name for the auto-generated 'Last Session' journal entry. Leave blank to disable.",
+    scope: "world",
+    config: true,
+    type: String,
+    default: "Last Session"
+  });
+
   game.settings.registerMenu(MODULE_ID, "manualSync", {
     name: "Manual Sync",
     label: "Sync Now",

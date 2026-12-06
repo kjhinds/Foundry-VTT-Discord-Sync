@@ -454,7 +454,6 @@ export class DiscordApiClient {
           const postTags = _resolveTagNames(thread.applied_tags, availableTags);
 
           console.log(`[Discord Sync] Post "${thread.name}" by ${opDisplayName} (id: ${thread.id}) tags:`, JSON.stringify(postTags));
-          console.log("OP: ", op);
           posts.push({
             id: thread.id,
             title: thread.name,

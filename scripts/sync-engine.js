@@ -3,7 +3,7 @@
  */
 
 import { DiscordApiClient } from "./discord-api-client.js";
-import { createOrUpdateJournalEntry } from "./journal-manager.js";
+import { createOrUpdateJournalEntry, updateLastSessionJournal } from "./journal-manager.js";
 
 const MODULE_ID = "foundry-vtt-discord-sync";
 
@@ -114,6 +114,14 @@ export class DiscordSync {
         continue; // Continue with other posts even if one fails
       }
     }
+
+    // Update the "Last Session" journal entry with aggregated data.
+    try {
+      await updateLastSessionJournal(posts);
+    } catch (error) {
+      console.error('Error updating "Last Session" journal:', error);
+      // Non-fatal — don't block sync if this fails.
+    }
   }
 
   /**
@@ -155,6 +163,13 @@ export class DiscordSync {
           } catch (error) {
             console.error(`Error syncing post "${post.title}":`, error);
           }
+        }
+
+        // Update the "Last Session" journal entry with aggregated data.
+        try {
+          await updateLastSessionJournal(posts);
+        } catch (error) {
+          console.error('Error updating "Last Session" journal:', error);
         }
       } catch (error) {
         console.error("Auto sync failed:", error);
