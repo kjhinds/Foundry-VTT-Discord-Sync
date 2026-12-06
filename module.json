@@ -18,7 +18,7 @@
   ],
   "version": "1.0.0",
   "changelog": "https://github.com/kjhinds/Foundry-VTT-Discord-Sync/releases/tag/1.0.0",
-  "esmodules": ["scripts/discord-api-client.js", "scripts/journal-manager.js", "scripts/module-state.js", "scripts/sync-engine.js", "scripts/ui-manager.js", "scripts/initialize.js"],
+  "esmodules": ["scripts/markdown-converter.js", "scripts/discord-api-client.js", "scripts/journal-manager.js", "scripts/module-state.js", "scripts/sync-engine.js", "scripts/ui-manager.js", "scripts/initialize.js"],
   "styles": [
     "styles/style.css"
   ],
