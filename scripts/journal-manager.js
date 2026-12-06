@@ -262,7 +262,7 @@ function makePageData(message, title, sort) {
   const authorName = message.author?.name || "Unknown";
 
   return {
-    name: message.isReply ? `${authorName} — Comment` : title,
+    name: authorName,
     type: "text",
     sort,
     text: {

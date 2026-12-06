@@ -200,10 +200,12 @@ export class DiscordApiClient {
           id: msg.id,
           content: this._discordToHtml(msg.content || ""),
           author: {
-            name: (msg.author?.username || "Unknown"),
+            name: (msg.author?.globalName || msg.author?.username || "Unknown"),
+            username: msg.author?.username || "Unknown",
             avatar: msg.author?.avatar
               ? `https://cdn.discordapp.com/avatars/${msg.author.id}/${msg.author.avatar}.png`
-              : null
+              : null,
+            id: msg.author?.id
           },
           timestamp: Date.parse(msg.timestamp),
           editedAt: msg.edited_timestamp ? Date.parse(msg.edited_timestamp) : null
@@ -368,10 +370,12 @@ export class DiscordApiClient {
               ? this._discordToHtml(op.content || "")
               : "",
             author: {
-              name: author.username || "Unknown",
+              name: author.globalName || author.username || "Unknown",
+              username: author.username || "Unknown",
               avatar: author.avatar
                 ? `https://cdn.discordapp.com/avatars/${author.id}/${author.avatar}.png`
-                : null
+                : null,
+              id: author.id
             },
             timestamp,
             editedAt,
