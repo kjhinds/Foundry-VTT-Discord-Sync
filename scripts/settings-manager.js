@@ -53,11 +53,11 @@ export function registerSettings() {
 
   game.settings.register(MODULE_ID, "syncFrequency", {
     name: "Sync Frequency (minutes)",
-    hint: "How often to check for new posts in minutes (default 5).",
+    hint: "How often to check for new posts in minutes (default 60).",
     scope: "world",
     config: true,
     type: Number,
-    default: 5
+    default: 60
   });
 
   game.settings.register(MODULE_ID, "autoSyncEnabled", {
