@@ -56,6 +56,7 @@
             <li>Adds comments as pages within the journal entry</li>
             <li>Manual sync button for on-demand updates</li>
             <li>Configurable auto-sync interval</li>
+            <li>Auto-generated "Last Session" journal with Session Notes and Open Objectives pages</li>
         </ul>
 
         <h2>Setup Instructions</h2>
@@ -100,7 +101,8 @@
             <li>Guild ID (Discord server)</li>
             <li>Forum Channel ID</li>
             <li>Auto-sync frequency (minutes)</li>
-        </p>
+            <li>Last Session Journal Name (optional — leave blank to disable)</li>
+        </ul>
 
         <h2>Usage</h2>
         <p>When you enable auto-sync, it will run based on your configured interval:</p>
@@ -109,6 +111,28 @@
             <li>Comments on each post become pages within that journal entry</li>
             <li>New posts and comments will be automatically synced to Foundry VTT</li>
         </ul>
+
+        <h2>Last Session Journal Entry</h2>
+        <p>The module can automatically generate a "Last Session" journal entry that aggregates Discord posts into two summary pages:</p>
+        <ul>
+            <li><strong>Session Notes</strong> — Shows the most recent post tagged with "Journal" along with any same-day comments. If multiple Journal-tagged posts share the same date, all of them are included.</li>
+            <li><strong>Open Objectives</strong> — Lists all posts tagged with "Objective" and their associated comments, sorted chronologically.</li>
+        </ul>
+
+        <p>This feature is controlled by the <strong>Last Session Journal Name</strong> setting. To enable it:</p>
+        <ol>
+            <li>Navigate to the module settings in Foundry VTT</li>
+            <li>Set "Last Session Journal Name" to your desired entry name (default: "Last Session")</li>
+            <li>To disable, leave the field blank</li>
+        </ol>
+
+        <p><strong>Discord tag requirements:</strong></p>
+        <ul>
+            <li>Create forum tags named exactly <code>Journal</code> and <code>Objective</code> (case-sensitive) in your Discord forum channel</li>
+            <li>Tag posts accordingly so the module can categorize them correctly</li>
+        </ul>
+
+        <p>The "Last Session" journal entry is updated after every sync (both manual and automatic). Pages are replaced entirely to reflect current data. The entry uses multiple-page view mode by default.</p>
 
         <h2>Troubleshooting</h2>
         <p><strong>Common Issues:</strong></p>
