@@ -14,6 +14,8 @@ import { setDiscordSyncInstance, getDiscordSyncInstance } from "./module-state.j
  * Initialize the module when Foundry is ready.
  */
 Hooks.once("ready", async function () {
+  if (!game.user.isGM) return; // Only the GM should initialize the module  
+
   // Check that we're in a Foundry environment and game is initialized
   if (!game || !game.ready) {
     console.error("Discord Sync Module: Game not ready");
@@ -68,6 +70,7 @@ Hooks.once("ready", async function () {
  * startAutoSync() and stopAutoSync() always operate on the same object.
  */
 Hooks.on("settingsChanged", function (moduleName, settingKey) {
+  if (!game.user.isGM) return; // Only the GM should manage auto-sync
   if (moduleName !== "foundry-vtt-discord-sync") return;
 
   const discordSync = getDiscordSyncInstance();
