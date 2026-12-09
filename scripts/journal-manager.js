@@ -593,14 +593,12 @@ function buildSessionNotesPage(posts) {
   const mostRecentDate = sortedKeys[0];
   const topPosts = groups.get(mostRecentDate);
 
-  let html = `<h3>Session Notes</h3>`;
+  let html = ``;
 
   for (const post of topPosts) {
-    // Separator between posts.
-    html += `<hr/>`;
 
     // Post heading with title and author.
-    html += `<h4>${escapeHtml(post.title)} — ${escapeHtml(post.author?.name || "Unknown")}</h4>`;
+    html += `<h3>${escapeHtml(post.title)} — ${escapeHtml(post.author?.name || "Unknown")}</h3>`;
     html += `<p><em>Posted: ${escapeHtml(new Date(post.timestamp).toLocaleString())}</em></p>`;
 
     // Post content.
@@ -637,14 +635,11 @@ function buildOpenObjectivesPage(posts) {
     return `<p><em>No active objectives found.</em></p>`;
   }
 
-  let html = `<h3>Open Objectives</h3>`;
+  let html = ``;
 
   for (const post of objectivePosts) {
-    // Separator between objectives.
-    html += `<hr/>`;
-
     // Objective heading with title and author.
-    html += `<h4>${escapeHtml(post.title)} — ${escapeHtml(post.author?.name || "Unknown")}</h4>`;
+    html += `<h3>${escapeHtml(post.title)} — ${escapeHtml(post.author?.name || "Unknown")}</h3>`;
     html += `<p><em>Posted: ${escapeHtml(new Date(post.timestamp).toLocaleString())}</em></p>`;
 
     // Post content.
@@ -663,6 +658,7 @@ function buildOpenObjectivesPage(posts) {
         html += buildMessageBlock(comment);
       }
     }
+    html += `<hr/>`;
   }
 
   return html;

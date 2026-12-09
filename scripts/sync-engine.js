@@ -3,6 +3,7 @@
  */
 
 import { DiscordApiClient } from "./discord-api-client.js";
+import { ForumPostFetcher } from "./forum-post-fetcher.js";
 import { createOrUpdateJournalEntry, updateLastSessionJournal } from "./journal-manager.js";
 
 const MODULE_ID = "foundry-vtt-discord-sync";
@@ -58,6 +59,8 @@ export class DiscordSync {
     this.intervalId = null;
     /** @type {DiscordApiClient|null} */
     this.apiClient = null;
+    /** @type {ForumPostFetcher|null} */
+    this.forumPostFetcher = null;
   }
 
   /**
@@ -73,6 +76,19 @@ export class DiscordSync {
 
     this.apiClient = new DiscordApiClient(apiUrl, token);
     return this.apiClient;
+  }
+
+  /**
+   * Build and cache a ForumPostFetcher instance using the current API client.
+   * Returns the cached fetcher if one already exists.
+   * @returns {ForumPostFetcher}
+   */
+  _ensureForumPostFetcher() {
+    if (this.forumPostFetcher) return this.forumPostFetcher;
+
+    const apiClient = this._ensureApiClient();
+    this.forumPostFetcher = new ForumPostFetcher(apiClient);
+    return this.forumPostFetcher;
   }
 
   /**
@@ -98,7 +114,7 @@ export class DiscordSync {
     // Fetch ALL posts from forum channel (active + archived)
     const guildId = sanitizeNumericId(game.settings.get(MODULE_ID, "guildId"));
     const forumChannelId = sanitizeNumericId(game.settings.get(MODULE_ID, "forumChannelId"));
-    const posts = await apiClient.fetchForumPosts(guildId, forumChannelId, true);
+    const posts = await this._ensureForumPostFetcher().fetchForumPosts(guildId, forumChannelId, true);
 
     if (posts.length === 0) {
       ui.notifications.info("No new posts found.");
@@ -153,7 +169,7 @@ export class DiscordSync {
         // Auto-sync: only active (recent) threads, no archived.
         const guildId = sanitizeNumericId(game.settings.get(MODULE_ID, "guildId"));
         const forumChannelId = sanitizeNumericId(game.settings.get(MODULE_ID, "forumChannelId"));
-        const posts = await apiClient.fetchForumPosts(guildId, forumChannelId, false);
+        const posts = await this._ensureForumPostFetcher().fetchForumPosts(guildId, forumChannelId, false);
 
         if (posts.length === 0) return;
 
