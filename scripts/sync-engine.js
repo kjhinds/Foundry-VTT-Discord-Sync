@@ -4,7 +4,8 @@
 
 import { DiscordApiClient } from "./discord-api-client.js";
 import { ForumPostFetcher } from "./forum-post-fetcher.js";
-import { createOrUpdateJournalEntry, updateLastSessionJournal } from "./journal-manager.js";
+import { createOrUpdateJournalEntry } from "./journal-manager.js";
+import { updateLastSessionJournal } from "./last-session-journal.js";
 
 const MODULE_ID = "foundry-vtt-discord-sync";
 
