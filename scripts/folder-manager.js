@@ -6,12 +6,6 @@
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
 const MODULE_ID = "foundry-vtt-discord-sync";
 
-/**
- * Default ownership level for all Discord-synced journal entries and folders.
- * OBSERVER (1) makes them visible to all players.
- */
-const DEFAULT_OWNERSHIP = CONST.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 1;
-
 // ---------------------------------------------------------------------------
 // Folder color palette — 12 standard colors used for tag folder theming.
 // Each entry is a hex string; the same tag always receives the same color.
@@ -100,7 +94,6 @@ export async function getOrCreateRootFolder() {
     const created = await Folder.create({
       name: safeName,
       type: CONST.FOLDER_DOCUMENT_TYPES[5],
-      defaultPermission: DEFAULT_OWNERSHIP,
       flags: {
         [DISCORD_SYNC_FLAG_KEY]: { isRootFolder: true }
       }
@@ -203,7 +196,6 @@ export async function getOrCreateTagFolder(folderName) {
     name: safeName,
     type: CONST.FOLDER_DOCUMENT_TYPES[5],
     color: color,
-    defaultPermission: DEFAULT_OWNERSHIP,
     flags: {
       [DISCORD_SYNC_FLAG_KEY]: {
         folderColor: color

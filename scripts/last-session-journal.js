@@ -10,12 +10,6 @@ import { getOrCreateRootFolder } from "./folder-manager.js";
 const DISCORD_SYNC_FLAG_KEY = "discordSync";
 const MODULE_ID = "foundry-vtt-discord-sync";
 
-/**
- * Default ownership level for all Discord-synced journal entries and folders.
- * OBSERVER (1) makes them visible to all players.
- */
-const DEFAULT_OWNERSHIP = CONST.DOCUMENT_OWNERSHIP_LEVELS?.OBSERVER ?? 1;
-
 // ---------------------------------------------------------------------------
 // Tag helpers
 // ---------------------------------------------------------------------------
@@ -227,7 +221,7 @@ export async function updateLastSessionJournal(posts) {
   const entryData = {
     name: safeName,
     folder: rootFolder?.id ?? null,
-    defaultPermission: DEFAULT_OWNERSHIP,
+    ownership: {default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER},
     pages,
     flags: {
       [DISCORD_SYNC_FLAG_KEY]: { lastSessionJournal: true, lastSyncedAt: Date.now() }
@@ -257,7 +251,7 @@ export async function updateLastSessionJournal(posts) {
   // Update entry-level metadata.
   await existingEntry.update({
     name: safeName,
-    defaultPermission: DEFAULT_OWNERSHIP,
+    ownership: {default: CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER},
     [`flags.${DISCORD_SYNC_FLAG_KEY}.lastSyncedAt`]: Date.now()
   });
 
